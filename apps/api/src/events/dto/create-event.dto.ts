@@ -1,7 +1,7 @@
-import { IsString } from 'class-validator';
 import {
   EventDate,
   EventText,
+  PlainEventText,
   TicketPrice,
   TotalSeats,
   WhenProvided,
@@ -15,7 +15,7 @@ export class CreateEventDto {
   name!: string;
 
   @WhenProvided()
-  @IsString()
+  @PlainEventText()
   description?: string;
 
   @EventText()

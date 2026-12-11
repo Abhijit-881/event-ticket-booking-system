@@ -312,6 +312,7 @@ describe('AppController (e2e)', () => {
       'name=one&name=two',
       'minPrice=1&minPrice=2',
       'unrecognized=value',
+      'category=Music%00Jazz',
     ])('rejects malformed or invalid query %s', async (query) => {
       const response = await request(app.getHttpServer())
         .get(`${path}?${query}`)
@@ -981,6 +982,10 @@ describe('AppController (e2e)', () => {
         ['a partial body', { name: 'Only name' }],
         ['an invalid price', { ...replacement, ticketPrice: -1 }],
         ['a protected field', { ...replacement, availableSeats: 5 }],
+        [
+          'an embedded null in the description',
+          { ...replacement, description: 'Live\u0000music' },
+        ],
       ])('rejects %s', async (_label, body) => {
         await put(event.id).send(body).expect(400);
       });
@@ -1178,6 +1183,7 @@ describe('AppController (e2e)', () => {
         ['empty body', {}],
         ['blank name', { name: ' ' }],
         ['null text', { venue: null }],
+        ['an embedded null in the venue', { venue: 'Hall\u0000A' }],
         ['null description', { description: null }],
         ['past date', { eventDate: '2000-01-01T00:00:00Z' }],
         ['invalid price', { ticketPrice: '125.5' }],
@@ -1266,6 +1272,7 @@ describe('AppController (e2e)', () => {
         ['past event date', { eventDate: '2000-01-01T00:00:00.000Z' }],
         ['blank name', { name: ' ' }],
         ['client-specified availability', { availableSeats: 20 }],
+        ['an embedded null in the name', { name: 'Concert\u0000name' }],
         ['price outside the storage range', { ticketPrice: 10_000_000_000 }],
         ['price smaller than one cent', { ticketPrice: 1e-7 }],
         ['seat count outside the storage range', { totalSeats: 2_147_483_648 }],

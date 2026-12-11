@@ -28,6 +28,10 @@ describe('CreateEventDto', () => {
     ['an omitted description', {}],
     ['a text description', { description: 'Outdoor show' }],
     ['an empty description', { description: '' }],
+    [
+      'Unicode event text',
+      { name: 'Concert 🎵', description: 'Live music 🎵' },
+    ],
     ['a free event', { ticketPrice: 0 }],
     ['a future calendar date', { eventDate: '2030-07-02' }],
   ])('accepts %s', async (_label, overrides) => {
@@ -46,6 +50,8 @@ describe('CreateEventDto', () => {
   it.each([
     ['null description', { description: null }],
     ['non-string description', { description: 123 }],
+    ['an embedded null in the name', { name: 'Concert\u0000name' }],
+    ['an embedded null in the description', { description: 'Live\u0000music' }],
     ['missing event date', { eventDate: undefined }],
     ['malformed event date', { eventDate: 'not-a-date' }],
     ['impossible calendar date', { eventDate: '2032-02-30T10:00:00Z' }],
