@@ -20,6 +20,24 @@ type LockedEvent = Pick<Event, 'eventDate' | 'availableSeats' | 'ticketPrice'> &
 export class BookingsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  findByUser(userId: string) {
+    return this.prisma.booking.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        bookingCode: true,
+        eventId: true,
+        event: { select: { id: true, name: true, venue: true, eventDate: true } },
+        quantity: true,
+        ticketPrice: true,
+        totalAmount: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+  }
+
   async book({ userId, eventId, tickets }: BookingRequest): Promise<Booking> {
     return this.prisma.$transaction(
       async (transaction) => {
