@@ -7,6 +7,7 @@ export async function observeEventContention<T>(
   locker: PrismaClient,
   eventId: string,
   start: () => PromiseLike<T>[],
+  waitMs = 6_000,
 ) {
   let pending: Promise<PromiseSettledResult<T>[]> | undefined;
   let waitingPids: number[] = [];
@@ -31,7 +32,7 @@ export async function observeEventContention<T>(
           ),
         );
 
-        const deadline = Date.now() + 6_000;
+        const deadline = Date.now() + waitMs;
         while (settled < operations.length && Date.now() < deadline) {
           // A second waiter can be blocked by the first waiter instead of the holder.
           const rows = await observer.$queryRaw<{ pid: number }[]>`
@@ -70,7 +71,8 @@ export async function observeEventContention<T>(
   };
 }
 
-export type BookingFault = 'booking insertion' | 'seat deduction';
+export type BookingFault =
+  'booking insertion' | 'seat deduction' | 'seat restoration';
 
 export async function withBookingCommitFault<T>(
   db: PrismaClient,
@@ -100,6 +102,11 @@ export async function withBookingCommitFault<T>(
     target === 'booking insertion'
       ? Prisma.raw('"Booking"')
       : Prisma.raw('"Event"');
+  const seatComparison = Prisma.raw(target === 'seat restoration' ? '>' : '<');
+  const bookingStatus =
+    target === 'seat restoration'
+      ? Prisma.sql`AND status = 'CANCELLED'`
+      : Prisma.empty;
   const statement =
     target === 'booking insertion'
       ? Prisma.sql`AFTER INSERT ON "Booking"
@@ -107,7 +114,7 @@ export async function withBookingCommitFault<T>(
           WHEN (NEW."eventId" = ${event})`
       : Prisma.sql`AFTER UPDATE ON "Event"
           DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-          WHEN (NEW.id = ${event} AND NEW."availableSeats" < OLD."availableSeats")`;
+          WHEN (NEW.id = ${event} AND NEW."availableSeats" ${seatComparison} OLD."availableSeats")`;
 
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`CREATE SCHEMA ${schema}`;
@@ -117,7 +124,7 @@ export async function withBookingCommitFault<T>(
       LANGUAGE plpgsql AS $fixture$
       BEGIN
         PERFORM nextval(${sequence});
-        IF EXISTS (SELECT 1 FROM public."Booking" WHERE "eventId" = ${event})
+        IF EXISTS (SELECT 1 FROM public."Booking" WHERE "eventId" = ${event} ${bookingStatus})
            AND EXISTS (
              SELECT 1 FROM public."Event"
              WHERE id = ${event} AND "availableSeats" = ${seats}

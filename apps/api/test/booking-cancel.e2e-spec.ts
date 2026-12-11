@@ -12,6 +12,10 @@ import { parseEnv } from 'node:util';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import {
+  observeEventContention,
+  withBookingCommitFault,
+} from './helpers/booking-postgres';
 jest.mock('@nestjs/observe', () => ({
   createObserveModule: () => ({
     ObserveModule: { forRoot: () => ({ module: class TestObserveModule {} }) },
@@ -60,6 +64,7 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
   const password = 'cancellation-test-password';
   let app: INestApplication<App>;
   let db: PrismaClient;
+  let locker: PrismaClient;
   let verifiedTestDatabase = false;
   let owner: Buyer;
   let other: Buyer;
@@ -95,6 +100,7 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
       { name: 'event_ticket_booking_test', port: 5433, hasBooking: true },
     ]);
     verifiedTestDatabase = true;
+    locker = new PrismaClient({ datasourceUrl: url });
 
     jest.replaceProperty(process, 'env', {
       ...process.env,
@@ -110,9 +116,12 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
     await app.init();
 
     [owner, other] = await Promise.all(emails.map(registerBuyer));
+  });
+
+  beforeEach(async () => {
     const event = await db.event.create({
       data: {
-        eventCode: prefix,
+        eventCode: `${prefix}-${randomUUID()}`,
         name: 'Cancellation test event',
         description: '',
         venue: 'Civic Hall',
@@ -123,9 +132,6 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
       },
     });
     eventId = event.id;
-  });
-
-  beforeEach(async () => {
     const response = await request(app.getHttpServer())
       .post(`/api/v1/events/${eventId}/book`)
       .set('Authorization', `Bearer ${owner.token}`)
@@ -144,13 +150,19 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
     try {
       if (verifiedTestDatabase) {
         await db.$transaction([
-          db.booking.deleteMany({ where: { event: { eventCode: prefix } } }),
-          db.event.deleteMany({ where: { eventCode: prefix } }),
+          db.booking.deleteMany({
+            where: { event: { eventCode: { startsWith: prefix } } },
+          }),
+          db.event.deleteMany({ where: { eventCode: { startsWith: prefix } } }),
           db.user.deleteMany({ where: { email: { in: emails } } }),
         ]);
       }
     } finally {
-      await Promise.all([app?.close(), db?.$disconnect()]);
+      await Promise.all([
+        app?.close(),
+        db?.$disconnect(),
+        locker?.$disconnect(),
+      ]);
       jest.restoreAllMocks();
     }
   });
@@ -221,5 +233,86 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
       .query({ userId: owner.id })
       .expect(404, notFound);
     await expectBookingUnchanged();
+  });
+
+  async function expectInventory(availableSeats: number) {
+    const event = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+    const confirmed = await db.booking.aggregate({
+      where: { eventId, status: BookingStatus.CONFIRMED },
+      _sum: { quantity: true },
+    });
+    expect(event.availableSeats).toBe(availableSeats);
+    expect(event.availableSeats).toBeGreaterThanOrEqual(0);
+    expect(event.availableSeats).toBeLessThanOrEqual(event.totalSeats);
+    expect(event.availableSeats + (confirmed._sum.quantity ?? 0)).toBe(
+      event.totalSeats,
+    );
+  }
+
+  it('restores only the persisted quantity, even when the caller supplies other amounts', async () => {
+    await expectInventory(18);
+    await cancel(booking.id, owner)
+      .send({ quantity: 99, tickets: 99, availableSeats: 99 })
+      .expect(200);
+    await expectInventory(20);
+  });
+
+  it('rolls back restoration and the status update after a database commit failure', async () => {
+    const probe = await withBookingCommitFault(
+      db,
+      'seat restoration',
+      eventId,
+      20,
+      () => cancel(booking.id, owner),
+    );
+
+    expect(probe.result.status).toBe(500);
+    expect(probe.result.body).toEqual({
+      statusCode: 500,
+      message: 'Internal server error',
+    });
+    expect(probe.observedBothWrites).toBe(true);
+    await expectBookingUnchanged();
+    await expectInventory(18);
+  });
+
+  it('restores seats only once when two independent cancellations contend', async () => {
+    const { waitingPids, results } = await observeEventContention(
+      db,
+      locker,
+      eventId,
+      () => [cancel(booking.id, owner), cancel(booking.id, owner)],
+    );
+
+    expect(new Set(waitingPids).size).toBeGreaterThanOrEqual(2);
+    const statuses = results.map(({ status }) => status);
+    expect(statuses).toContain(200);
+    expect(statuses.every((status) => status === 200 || status === 409)).toBe(
+      true,
+    );
+    await expect(
+      db.booking.findUnique({ where: { id: booking.id } }),
+    ).resolves.toMatchObject({ status: BookingStatus.CANCELLED });
+    await expectInventory(20);
+  });
+
+  it('preserves inventory when a booking and a cancellation contend', async () => {
+    const { waitingPids, results } = await observeEventContention(
+      db,
+      locker,
+      eventId,
+      () => [
+        cancel(booking.id, owner),
+        request(app.getHttpServer())
+          .post(`/api/v1/events/${eventId}/book`)
+          .set('Authorization', `Bearer ${other.token}`)
+          .send({ tickets: 3 }),
+      ],
+      3_500,
+    );
+
+    expect(new Set(waitingPids).size).toBeGreaterThanOrEqual(2);
+    expect(results.map(({ status }) => status)).toEqual([200, 201]);
+    await expectInventory(17);
   });
 });
