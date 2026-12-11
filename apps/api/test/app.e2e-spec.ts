@@ -122,6 +122,80 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  describe('POST /api/v1/auth/login', () => {
+    const path = '/api/v1/auth/login';
+    const credentials = {
+      email: `login-${randomUUID()}@example.invalid`,
+      password: '  login-test-password  ',
+    };
+
+    beforeAll(async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/users/register')
+        .send({ name: 'Ada Lovelace', ...credentials })
+        .expect(201);
+    });
+
+    afterAll(async () => {
+      await app
+        .get(PrismaService)
+        .user.deleteMany({ where: { email: credentials.email } });
+    });
+
+    it('returns only safe user details for valid credentials', async () => {
+      const stored = await app.get(PrismaService).user.findUniqueOrThrow({
+        where: { email: credentials.email },
+      });
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .send(credentials)
+        .expect(200);
+
+      expect(response.body).toEqual({
+        id: stored.id,
+        name: stored.name,
+        email: stored.email,
+        role: stored.role,
+        createdAt: stored.createdAt.toISOString(),
+      });
+      expect(response.text).not.toContain(stored.password);
+      expect(response.text).not.toContain(credentials.password);
+    });
+
+    it('returns identical generic 401 responses for unknown emails and wrong passwords', async () => {
+      const unknown = await request(app.getHttpServer())
+        .post(path)
+        .send({
+          ...credentials,
+          email: `unknown-${randomUUID()}@example.invalid`,
+        })
+        .expect(401);
+      const wrongPassword = await request(app.getHttpServer())
+        .post(path)
+        .send({ ...credentials, password: 'wrong-password' })
+        .expect(401);
+
+      expect(unknown.body).toEqual(wrongPassword.body);
+      expect(unknown.body).toEqual({
+        statusCode: 401,
+        message: 'Invalid email or password',
+        error: 'Unauthorized',
+      });
+    });
+
+    it.each([
+      ['invalid email', { ...credentials, email: 'invalid' }],
+      ['missing email', { password: credentials.password }],
+      ['missing password', { email: credentials.email }],
+    ])('returns 400 for %s', async (_description, body) => {
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .send(body)
+        .expect(400);
+      expect(response.text).not.toContain(credentials.password);
+    });
+  });
+
   afterAll(async () => {
     await app?.close();
   });

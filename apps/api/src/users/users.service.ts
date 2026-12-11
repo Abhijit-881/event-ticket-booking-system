@@ -3,6 +3,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateUserDto } from './dto/create-user.dto';
 import { hashPassword } from './password';
+import { publicUserSelect } from './public-user.select';
 
 @Injectable()
 export class UsersService {
@@ -14,13 +15,7 @@ export class UsersService {
     try {
       return await this.prisma.user.create({
         data: { name, email, password: passwordHash, role: Role.USER },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          createdAt: true,
-        },
+        select: publicUserSelect,
       });
     } catch (error) {
       if (

@@ -6,14 +6,8 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
+import { rejectMalformedUnicode } from '../../common/validation/reject-malformed-unicode';
 import { BCRYPT_MAX_PASSWORD_BYTES } from '../password';
-
-function rejectMalformedUnicode({ value }: { value: unknown }): unknown {
-  // The email and byte-length validators throw on unpaired UTF-16 surrogates.
-  return typeof value === 'string' && /[\uD800-\uDFFF]/u.test(value)
-    ? undefined
-    : value;
-}
 
 export class CreateUserDto {
   @Transform(rejectMalformedUnicode)
