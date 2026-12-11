@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
@@ -46,6 +47,16 @@ export class EventsController {
   @Roles(Role.ADMIN)
   create(@Body() event: CreateEventDto) {
     return this.events.create(event);
+  }
+
+  @Put(':id')
+  @Roles(Role.ADMIN)
+  replace(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() event: CreateEventDto,
+  ) {
+    const { description = '', ...fields } = event;
+    return this.events.update(id, { ...fields, description });
   }
 
   @Patch(':id')

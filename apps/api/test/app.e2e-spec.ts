@@ -879,6 +879,158 @@ describe('AppController (e2e)', () => {
       });
     });
 
+    describe('PUT /api/v1/events/:id', () => {
+      const path = '/api/v1/events';
+      const prefix = `put-event-e2e-${randomUUID()}`;
+      const duplicateCode = `${prefix}-existing`;
+      const replacement = {
+        eventCode: `${prefix}-replacement`,
+        name: 'Updated concert',
+        venue: 'New venue',
+        category: 'Music',
+        eventDate: '2090-05-01T12:00:00Z',
+        ticketPrice: 12.5,
+        totalSeats: 20,
+      };
+      let event: Event;
+      const prisma = () => app.get(PrismaService);
+
+      beforeEach(async () => {
+        const data = {
+          name: 'Original event',
+          description: 'Original description',
+          venue: 'Original hall',
+          category: 'Conference',
+          eventDate: new Date('2090-05-02T12:00:00Z'),
+          ticketPrice: '10.00',
+          totalSeats: 50,
+        };
+        event = await prisma().event.create({
+          data: { ...data, eventCode: `${prefix}-target` },
+        });
+        await prisma().event.create({
+          data: { ...data, eventCode: duplicateCode },
+        });
+      });
+
+      afterEach(async () => {
+        await prisma().event.deleteMany({
+          where: { eventCode: { startsWith: prefix } },
+        });
+      });
+
+      const put = (id: string, role: Role = Role.ADMIN) =>
+        request(app.getHttpServer())
+          .put(`${path}/${id}`)
+          .set('Authorization', `Bearer ${tokens[role]}`);
+
+      it('replaces the writable fields, clears an omitted description, and updates availability', async () => {
+        const response = await put(event.id).send(replacement).expect(200);
+        expect(response.body).toMatchObject({
+          ...replacement,
+          id: event.id,
+          description: '',
+          eventDate: new Date(replacement.eventDate).toISOString(),
+          ticketPrice: '12.5',
+          availableSeats: 20,
+          createdAt: event.createdAt.toISOString(),
+        });
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toMatchObject({
+          eventCode: replacement.eventCode,
+          description: '',
+          availableSeats: 20,
+        });
+      });
+
+      it('returns 401 without authentication', async () => {
+        await request(app.getHttpServer())
+          .put(`${path}/${event.id}`)
+          .send(replacement)
+          .expect(401);
+      });
+
+      it('returns 403 for a USER', async () => {
+        await put(event.id, Role.USER).send(replacement).expect(403);
+      });
+
+      it('rejects an invalid UUID', async () => {
+        await put('not-a-uuid').send(replacement).expect(400);
+      });
+
+      it('returns 404 for a missing event', async () => {
+        const response = await put(randomUUID()).send(replacement).expect(404);
+        expect(response.body).toMatchObject({ message: 'Event not found' });
+      });
+
+      it('rejects an existing event code without changing the target', async () => {
+        await put(event.id)
+          .send({ ...replacement, eventCode: duplicateCode })
+          .expect(409);
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toMatchObject({
+          eventCode: event.eventCode,
+          totalSeats: event.totalSeats,
+          availableSeats: event.availableSeats,
+        });
+      });
+
+      it.each([
+        ['a partial body', { name: 'Only name' }],
+        ['an invalid price', { ...replacement, ticketPrice: -1 }],
+        ['a protected field', { ...replacement, availableSeats: 5 }],
+      ])('rejects %s', async (_label, body) => {
+        await put(event.id).send(body).expect(400);
+      });
+
+      it('preserves unavailable seats and rejects capacity below them', async () => {
+        await prisma().event.update({
+          where: { id: event.id },
+          data: { availableSeats: 45 },
+        });
+        const response = await put(event.id)
+          .send({ ...replacement, totalSeats: 10 })
+          .expect(200);
+        expect(response.body).toMatchObject({
+          totalSeats: 10,
+          availableSeats: 5,
+        });
+        await put(event.id)
+          .send({ ...replacement, totalSeats: 4 })
+          .expect(400);
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toMatchObject({
+          totalSeats: 10,
+          availableSeats: 5,
+        });
+      });
+
+      it('keeps seat inventory consistent when PUT and PATCH run concurrently', async () => {
+        await prisma().event.update({
+          where: { id: event.id },
+          data: { availableSeats: 45 },
+        });
+        await Promise.all([
+          put(event.id)
+            .send({ ...replacement, totalSeats: 60 })
+            .expect(200),
+          request(app.getHttpServer())
+            .patch(`${path}/${event.id}`)
+            .set('Authorization', `Bearer ${tokens.ADMIN}`)
+            .send({ totalSeats: 70 })
+            .expect(200),
+        ]);
+        const updated = await prisma().event.findUniqueOrThrow({
+          where: { id: event.id },
+        });
+        expect([60, 70]).toContain(updated.totalSeats);
+        expect(updated.totalSeats - updated.availableSeats).toBe(5);
+      });
+    });
+
     describe('PATCH /api/v1/events/:id', () => {
       const prefix = `patch-event-e2e-${randomUUID()}`;
       const otherCode = `${prefix}-other`;
