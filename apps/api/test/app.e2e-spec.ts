@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Role } from '@prisma/client';
+import { type Event, Role } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -175,6 +175,73 @@ describe('AppController (e2e)', () => {
       'category=Music',
     ])('rejects invalid query %s', async (query) => {
       await request(app.getHttpServer()).get(`${path}?${query}`).expect(400);
+    });
+  });
+
+  describe('GET /api/v1/events/:id', () => {
+    const path = '/api/v1/events';
+    const prefix = `event-details-e2e-${randomUUID()}`;
+    const dates = {
+      past: new Date('2000-01-01T00:00:00.000Z'),
+      upcoming: new Date(Date.now() + 86_400_000),
+    };
+    let events: Event[];
+
+    beforeAll(async () => {
+      events = await app.get(PrismaService).event.createManyAndReturn({
+        data: Object.entries(dates).map(([label, eventDate]) => ({
+          eventCode: `${prefix}-${label}`,
+          name: 'Detail test concert',
+          description: 'An outdoor concert',
+          venue: 'Civic Hall',
+          category: 'Music',
+          eventDate,
+          ticketPrice: '35.75',
+          totalSeats: 120,
+        })),
+      });
+    });
+
+    afterAll(async () => {
+      await app
+        .get(PrismaService)
+        .event.deleteMany({ where: { eventCode: { startsWith: prefix } } });
+    });
+
+    it.each(['upcoming', 'past'])(
+      'returns complete details for a %s event without a token',
+      async (label) => {
+        const event = events.find(
+          ({ eventCode }) => eventCode === `${prefix}-${label}`,
+        );
+        if (!event) throw new Error('Missing event fixture');
+
+        const response = await request(app.getHttpServer())
+          .get(`${path}/${event.id}`)
+          .expect(200);
+
+        expect(response.body).toEqual({
+          ...event,
+          eventDate: event.eventDate.toISOString(),
+          ticketPrice: event.ticketPrice.toString(),
+          createdAt: event.createdAt.toISOString(),
+          updatedAt: event.updatedAt.toISOString(),
+        });
+      },
+    );
+
+    it('returns 404 for a valid UUID with no matching event', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${path}/${randomUUID()}`)
+        .expect(404);
+      expect(response.body).toMatchObject({
+        statusCode: 404,
+        message: 'Event not found',
+      });
+    });
+
+    it('returns 400 for a malformed UUID', async () => {
+      await request(app.getHttpServer()).get(`${path}/not-a-uuid`).expect(400);
     });
   });
 

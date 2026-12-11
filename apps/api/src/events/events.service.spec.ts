@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type Event, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,14 +32,19 @@ describe('EventsService', () => {
     updatedAt: new Date(),
   };
   const create = jest.fn<Promise<Event>, [Prisma.EventCreateArgs]>();
+  const findUnique = jest.fn<
+    Promise<Event | null>,
+    [Prisma.EventFindUniqueArgs]
+  >();
   let service: EventsService;
 
   beforeEach(async () => {
     create.mockReset().mockResolvedValue(event);
+    findUnique.mockReset();
     const module = await Test.createTestingModule({
       providers: [
         EventsService,
-        { provide: PrismaService, useValue: { event: { create } } },
+        { provide: PrismaService, useValue: { event: { create, findUnique } } },
       ],
     }).compile();
     service = module.get(EventsService);
@@ -86,5 +95,32 @@ describe('EventsService', () => {
     create.mockRejectedValue(error);
 
     await expect(service.create(input)).rejects.toBe(error);
+  });
+
+  describe('findById', () => {
+    it('returns the complete event with one lookup by UUID', async () => {
+      findUnique.mockResolvedValue(event);
+
+      await expect(service.findById(event.id)).resolves.toEqual(event);
+      expect(findUnique).toHaveBeenCalledTimes(1);
+      expect(findUnique).toHaveBeenCalledWith({ where: { id: event.id } });
+    });
+
+    it('throws a not-found error for a UUID with no matching event', async () => {
+      findUnique.mockResolvedValue(null);
+
+      await expect(service.findById(event.id)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(findUnique).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not misreport a database failure as a missing event or retry the query', async () => {
+      const error = new Error('Unexpected persistence failure');
+      findUnique.mockRejectedValue(error);
+
+      await expect(service.findById(event.id)).rejects.toBe(error);
+      expect(findUnique).toHaveBeenCalledTimes(1);
+    });
   });
 });

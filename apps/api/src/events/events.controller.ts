@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
@@ -14,6 +22,12 @@ export class EventsController {
   @Get()
   listUpcoming(@Query() pagination: ListEventsQueryDto) {
     return this.events.listUpcoming(pagination);
+  }
+
+  @Public()
+  @Get(':id')
+  findById(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.findById(id);
   }
 
   @Post()
