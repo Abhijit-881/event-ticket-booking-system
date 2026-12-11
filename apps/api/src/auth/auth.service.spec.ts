@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Role, type Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,6 +23,7 @@ describe('AuthService', () => {
     [Prisma.UserFindUniqueArgs]
   >();
   const verify = jest.mocked(verifyPassword);
+  const signAsync = jest.fn<Promise<string>, [{ sub: string }]>();
   let service: AuthService;
 
   beforeEach(async () => {
@@ -30,14 +32,16 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         { provide: PrismaService, useValue: { user: { findUnique } } },
+        { provide: JwtService, useValue: { signAsync } },
       ],
     }).compile();
     service = module.get(AuthService);
   });
 
-  it('verifies the submitted password against the stored hash and returns only public fields', async () => {
+  it('signs only the user ID after verifying the password and returns the public fields', async () => {
     findUnique.mockResolvedValue({ ...publicUser, password: storedHash });
     verify.mockResolvedValue(true);
+    signAsync.mockResolvedValue('signed-access-token');
 
     const result = await service.login(credentials);
 
@@ -53,7 +57,12 @@ describe('AuthService', () => {
       },
     });
     expect(verify).toHaveBeenCalledWith(credentials.password, storedHash);
-    expect(result).toEqual(publicUser);
+    expect(signAsync).toHaveBeenCalledTimes(1);
+    expect(signAsync).toHaveBeenCalledWith({ sub: publicUser.id });
+    expect(result).toEqual({
+      ...publicUser,
+      accessToken: 'signed-access-token',
+    });
     expect(JSON.stringify(result)).not.toContain(storedHash);
     expect(JSON.stringify(result)).not.toContain(credentials.password);
   });
@@ -66,6 +75,7 @@ describe('AuthService', () => {
       new UnauthorizedException('Invalid email or password'),
     );
     expect(verify).toHaveBeenCalledWith(credentials.password, storedHash);
+    expect(signAsync).not.toHaveBeenCalled();
   });
 
   it('performs a bcrypt check and returns the same generic error for an unknown email', async () => {
@@ -76,6 +86,7 @@ describe('AuthService', () => {
       new UnauthorizedException('Invalid email or password'),
     );
     expect(verify).toHaveBeenCalledTimes(1);
+    expect(signAsync).not.toHaveBeenCalled();
     expect(verify).toHaveBeenCalledWith(
       credentials.password,
       expect.stringMatching(/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/),

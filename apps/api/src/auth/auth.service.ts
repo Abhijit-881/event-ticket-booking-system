@@ -1,4 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { verifyPassword } from '../users/password';
 import { publicUserSelect } from '../users/public-user.select';
@@ -10,7 +11,10 @@ const DUMMY_PASSWORD_HASH =
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+  ) {}
 
   async login({ email, password }: LoginDto) {
     const user = await this.prisma.user.findUnique({
@@ -27,6 +31,7 @@ export class AuthService {
     }
 
     const { password: _passwordHash, ...publicUser } = user;
-    return publicUser;
+    const accessToken = await this.jwt.signAsync({ sub: user.id });
+    return { ...publicUser, accessToken };
   }
 }

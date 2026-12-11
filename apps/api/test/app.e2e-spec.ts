@@ -4,7 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { getRounds } from 'bcrypt';
 import { verifyPassword } from '../src/users/password';
 
@@ -16,8 +16,15 @@ jest.mock('@nestjs/observe', () => ({
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
+  const testJwtSecret = 'e2e-only-signing-secret-never-used-by-the-api-runtime';
+  const testJwtExpiry = 120;
 
   beforeAll(async () => {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      JWT_SECRET: testJwtSecret,
+      JWT_EXPIRES_IN_SECONDS: String(testJwtExpiry),
+    });
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -142,7 +149,7 @@ describe('AppController (e2e)', () => {
         .user.deleteMany({ where: { email: credentials.email } });
     });
 
-    it('returns only safe user details for valid credentials', async () => {
+    it('returns safe user details and a signed access token with only the expected claims', async () => {
       const stored = await app.get(PrismaService).user.findUniqueOrThrow({
         where: { email: credentials.email },
       });
@@ -157,7 +164,34 @@ describe('AppController (e2e)', () => {
         email: stored.email,
         role: stored.role,
         createdAt: stored.createdAt.toISOString(),
+        accessToken: expect.any(String),
       });
+      const token = (response.body as { accessToken: string }).accessToken;
+      const [header, payload, signature] = token.split('.');
+      expect(
+        JSON.parse(Buffer.from(header, 'base64url').toString('utf8')),
+      ).toEqual({
+        alg: 'HS256',
+        typ: 'JWT',
+      });
+      expect(signature).toBe(
+        createHmac('sha256', testJwtSecret)
+          .update(`${header}.${payload}`)
+          .digest('base64url'),
+      );
+      const claims = JSON.parse(
+        Buffer.from(payload, 'base64url').toString('utf8'),
+      ) as {
+        sub: string;
+        iat: number;
+        exp: number;
+      };
+      expect(claims).toEqual({
+        sub: stored.id,
+        iat: expect.any(Number),
+        exp: claims.iat + testJwtExpiry,
+      });
+      expect(claims.exp).toBeGreaterThan(Date.now() / 1000);
       expect(response.text).not.toContain(stored.password);
       expect(response.text).not.toContain(credentials.password);
     });
@@ -198,5 +232,6 @@ describe('AppController (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+    jest.restoreAllMocks();
   });
 });
