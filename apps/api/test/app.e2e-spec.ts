@@ -33,6 +33,15 @@ describe('AppController (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     await app.init();
+    const reader = await request(app.getHttpServer())
+      .post('/api/v1/users/register')
+      .send({
+        name: 'Event reader',
+        email: eventReaderEmail,
+        password: 'event-reader-e2e-password',
+      })
+      .expect(201);
+    eventReaderId = (reader.body as { id: string }).id;
   });
 
   it('/ (GET)', () => {
@@ -53,6 +62,17 @@ describe('AppController (e2e)', () => {
       { database: 'event_ticket_booking_test', port: 5433, major: 17 },
     ]);
   });
+
+  const eventReaderEmail = `event-reader-${randomUUID()}@example.invalid`;
+  let eventReaderId: string;
+
+  function authenticatedEventRead(path: string) {
+    // Sign at request time so the event-start test can advance the clock.
+    const token = app.get(JwtService).sign({ sub: eventReaderId });
+    return request(app.getHttpServer())
+      .get(path)
+      .auth(token, { type: 'bearer' });
+  }
 
   describe('GET /api/v1/events', () => {
     const path = '/api/v1/events';
@@ -82,8 +102,8 @@ describe('AppController (e2e)', () => {
       });
     });
 
-    it('is public and returns upcoming events using the default pagination', async () => {
-      const response = await request(app.getHttpServer()).get(path).expect(200);
+    it('returns upcoming events for an authenticated user using the default pagination', async () => {
+      const response = await authenticatedEventRead(path).expect(200);
       const total = await app.get(PrismaService).event.count({
         where: { eventDate: { gt: new Date() } },
       });
@@ -114,10 +134,7 @@ describe('AppController (e2e)', () => {
       });
       const [first, second] = await Promise.all(
         [1, 2].map((page) =>
-          request(app.getHttpServer())
-            .get(path)
-            .query({ page, limit: 1 })
-            .expect(200),
+          authenticatedEventRead(path).query({ page, limit: 1 }).expect(200),
         ),
       );
       expect(first.body.data).toEqual([expect.objectContaining(expected[0])]);
@@ -130,8 +147,7 @@ describe('AppController (e2e)', () => {
         where: { eventDate: { gt: new Date() } },
       });
       const page = total + 1;
-      const response = await request(app.getHttpServer())
-        .get(path)
+      const response = await authenticatedEventRead(path)
         .query({ page, limit: 1 })
         .expect(200);
       expect(response.body).toEqual({
@@ -149,9 +165,7 @@ describe('AppController (e2e)', () => {
         .spyOn(Date, 'now')
         .mockReturnValue(latest.eventDate.getTime());
       try {
-        const response = await request(app.getHttpServer())
-          .get(path)
-          .expect(200);
+        const response = await authenticatedEventRead(path).expect(200);
         expect(response.body).toEqual({
           data: [],
           meta: { total: 0, page: 1, limit: 20, totalPages: 0 },
@@ -174,7 +188,7 @@ describe('AppController (e2e)', () => {
       'page=2147483648&limit=100',
       'category=Music',
     ])('rejects invalid query %s', async (query) => {
-      await request(app.getHttpServer()).get(`${path}?${query}`).expect(400);
+      await authenticatedEventRead(`${path}?${query}`).expect(400);
     });
   });
 
@@ -236,10 +250,9 @@ describe('AppController (e2e)', () => {
       ],
       ['no matches', () => ({ name: `${prefix} missing` }), []],
     ] as const)(
-      'is public and filters by %s',
+      'filters by %s for an authenticated user',
       async (_label, query, expected) => {
-        const response = await request(app.getHttpServer())
-          .get(path)
+        const response = await authenticatedEventRead(path)
           .query(query())
           .expect(200);
         const { data, meta } = response.body as {
@@ -259,10 +272,9 @@ describe('AppController (e2e)', () => {
     );
 
     it('returns the upcoming listing when no filters are supplied', async () => {
-      const result = await request(app.getHttpServer()).get(path).expect(200);
-      const listing = await request(app.getHttpServer())
-        .get('/api/v1/events')
-        .expect(200);
+      const result = await authenticatedEventRead(path).expect(200);
+      const listing =
+        await authenticatedEventRead('/api/v1/events').expect(200);
       expect(result.body).toEqual(listing.body);
     });
 
@@ -278,21 +290,18 @@ describe('AppController (e2e)', () => {
         data: { eventDate: new Date(dates[1]) },
       });
       const expectedIds = tied.map(({ id }) => id).sort();
-      const first = await request(app.getHttpServer())
-        .get(path)
+      const first = await authenticatedEventRead(path)
         .query({ category, page: 2, limit: 1 })
         .expect(200);
       expect(first.body).toMatchObject({
         data: [{ id: expectedIds[0] }],
         meta: { total: 3, page: 2, limit: 1, totalPages: 3 },
       });
-      const second = await request(app.getHttpServer())
-        .get(path)
+      const second = await authenticatedEventRead(path)
         .query({ category, page: 3, limit: 1 })
         .expect(200);
       expect(second.body).toMatchObject({ data: [{ id: expectedIds[1] }] });
-      const maximum = await request(app.getHttpServer())
-        .get(path)
+      const maximum = await authenticatedEventRead(path)
         .query({ category, limit: 100 })
         .expect(200);
       expect(maximum.body).toMatchObject({ meta: { limit: 100, total: 3 } });
@@ -314,9 +323,9 @@ describe('AppController (e2e)', () => {
       'unrecognized=value',
       'category=Music%00Jazz',
     ])('rejects malformed or invalid query %s', async (query) => {
-      const response = await request(app.getHttpServer())
-        .get(`${path}?${query}`)
-        .expect(400);
+      const response = await authenticatedEventRead(`${path}?${query}`).expect(
+        400,
+      );
       expect(response.body.message).not.toBe(
         'Validation failed (uuid is expected)',
       );
@@ -1479,7 +1488,15 @@ describe('AppController (e2e)', () => {
   });
 
   afterAll(async () => {
-    await app?.close();
-    jest.restoreAllMocks();
+    try {
+      if (eventReaderId) {
+        await app.get(PrismaService).user.deleteMany({
+          where: { email: eventReaderEmail },
+        });
+      }
+    } finally {
+      await app?.close();
+      jest.restoreAllMocks();
+    }
   });
 });

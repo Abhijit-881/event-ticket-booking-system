@@ -26,13 +26,11 @@ import { EventsService } from './events.service';
 export class EventsController {
   constructor(private readonly events: EventsService) {}
 
-  @Public()
   @Get(['v1/events', 'events'])
   listUpcoming(@Query() pagination: ListEventsQueryDto) {
     return this.events.listUpcoming(pagination);
   }
 
-  @Public()
   @Get(['v1/events/search', 'events/search'])
   search(@Query() query: SearchEventsQueryDto) {
     return this.events.search(query);
