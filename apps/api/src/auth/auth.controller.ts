@@ -14,18 +14,18 @@ import type { AuthenticatedRequest } from './jwt-auth.guard';
 import { Public } from './public.decorator';
 import { Roles } from './roles.decorator';
 
-@Controller('api/v1/auth')
+@Controller('api')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
-  @Post('login')
+  @Post(['v1/auth/login', 'auth/login'])
   @HttpCode(HttpStatus.OK)
   login(@Body() credentials: LoginDto) {
     return this.auth.login(credentials);
   }
 
-  @Get('me')
+  @Get('v1/auth/me')
   @Roles(Role.ADMIN, Role.USER)
   me(@Req() request: AuthenticatedRequest) {
     return request.user;

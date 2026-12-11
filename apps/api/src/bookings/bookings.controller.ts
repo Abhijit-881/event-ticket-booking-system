@@ -13,16 +13,16 @@ import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { BookingsService } from './bookings.service';
 import { BookTicketsDto } from './dto/book-tickets.dto';
 
-@Controller('api/v1')
+@Controller('api')
 export class BookingsController {
   constructor(private readonly bookings: BookingsService) {}
 
-  @Get('bookings/me')
+  @Get(['v1/bookings/me', 'bookings/me'])
   findMine(@Req() request: AuthenticatedRequest) {
     return this.bookings.findByUser(request.user.id);
   }
 
-  @Post('bookings/:id/cancel')
+  @Post(['v1/bookings/:id/cancel', 'bookings/:id/cancel'])
   @HttpCode(HttpStatus.OK)
   cancel(
     @Param('id', ParseUUIDPipe) bookingId: string,
@@ -31,7 +31,7 @@ export class BookingsController {
     return this.bookings.cancel(bookingId, request.user.id);
   }
 
-  @Post('events/:id/book')
+  @Post(['v1/events/:id/book', 'events/:id/book'])
   book(
     @Param('id', ParseUUIDPipe) eventId: string,
     @Body() { tickets }: BookTicketsDto,

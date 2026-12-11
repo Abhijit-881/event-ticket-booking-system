@@ -22,35 +22,35 @@ import { SearchEventsQueryDto } from './dto/search-events-query.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { EventsService } from './events.service';
 
-@Controller('api/v1/events')
+@Controller('api')
 export class EventsController {
   constructor(private readonly events: EventsService) {}
 
   @Public()
-  @Get()
+  @Get(['v1/events', 'events'])
   listUpcoming(@Query() pagination: ListEventsQueryDto) {
     return this.events.listUpcoming(pagination);
   }
 
   @Public()
-  @Get('search')
+  @Get(['v1/events/search', 'events/search'])
   search(@Query() query: SearchEventsQueryDto) {
     return this.events.search(query);
   }
 
   @Public()
-  @Get(':id')
+  @Get('v1/events/:id')
   findById(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.findById(id);
   }
 
-  @Post()
+  @Post(['v1/events', 'events'])
   @Roles(Role.ADMIN)
   create(@Body() event: CreateEventDto) {
     return this.events.create(event);
   }
 
-  @Post(':id/add-seats')
+  @Post(['v1/events/:id/add-seats', 'events/:id/add-seats'])
   @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.OK)
   addSeats(
@@ -60,7 +60,7 @@ export class EventsController {
     return this.events.addSeats(id, seats);
   }
 
-  @Put(':id')
+  @Put(['v1/events/:id', 'events/:id'])
   @Roles(Role.ADMIN)
   replace(
     @Param('id', ParseUUIDPipe) id: string,
@@ -70,7 +70,7 @@ export class EventsController {
     return this.events.update(id, { ...fields, description });
   }
 
-  @Patch(':id')
+  @Patch('v1/events/:id')
   @Roles(Role.ADMIN)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -79,7 +79,7 @@ export class EventsController {
     return this.events.update(id, event);
   }
 
-  @Delete(':id')
+  @Delete(['v1/events/:id', 'events/:id'])
   @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseUUIDPipe) id: string) {
