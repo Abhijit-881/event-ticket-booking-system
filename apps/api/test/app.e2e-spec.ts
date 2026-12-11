@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Role } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -300,6 +301,99 @@ describe('AppController (e2e)', () => {
         .send(body)
         .expect(400);
       expect(response.text).not.toContain(credentials.password);
+    });
+  });
+
+  describe('role-based authorization', () => {
+    const userEmail = `rbac-user-${randomUUID()}@example.invalid`;
+    const adminEmail = `rbac-admin-${randomUUID()}@example.invalid`;
+    const password = 'rbac-test-password';
+    const adminPath = '/api/v1/admin/me';
+    const tokens: Record<Role, string> = { USER: '', ADMIN: '' };
+
+    beforeAll(async () => {
+      for (const [role, email] of [
+        [Role.USER, userEmail],
+        [Role.ADMIN, adminEmail],
+      ] as const) {
+        await request(app.getHttpServer())
+          .post('/api/v1/users/register')
+          .send({ name: 'RBAC test user', email, password })
+          .expect(201);
+        if (role === Role.ADMIN) {
+          await app.get(PrismaService).user.update({
+            where: { email },
+            data: { role: Role.ADMIN },
+          });
+        }
+        const response = await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ email, password })
+          .expect(200);
+        tokens[role] = (response.body as { accessToken: string }).accessToken;
+      }
+    });
+
+    afterAll(async () => {
+      await app.get(PrismaService).user.deleteMany({
+        where: { email: { in: [userEmail, adminEmail] } },
+      });
+    });
+
+    it.each([Role.USER, Role.ADMIN])(
+      'allows %s to use the normal user endpoint',
+      async (role) => {
+        const response = await request(app.getHttpServer())
+          .get('/api/v1/auth/me')
+          .set('Authorization', `Bearer ${tokens[role]}`)
+          .expect(200);
+        expect(response.body).toMatchObject({ role });
+      },
+    );
+
+    it('allows ADMIN to use the admin endpoint', async () => {
+      const response = await request(app.getHttpServer())
+        .get(adminPath)
+        .set('Authorization', `Bearer ${tokens.ADMIN}`)
+        .expect(200);
+      expect(response.body).toMatchObject({
+        email: adminEmail,
+        role: Role.ADMIN,
+      });
+    });
+
+    it('returns 403 for an authenticated USER on the admin endpoint', async () => {
+      await request(app.getHttpServer())
+        .get(adminPath)
+        .set('Authorization', `Bearer ${tokens.USER}`)
+        .expect(403);
+    });
+
+    it('returns 401 for missing and invalid credentials on the admin endpoint', async () => {
+      await request(app.getHttpServer()).get(adminPath).expect(401);
+      await request(app.getHttpServer())
+        .get(adminPath)
+        .set('Authorization', 'Bearer not-a-jwt')
+        .expect(401);
+    });
+
+    it('uses the current database role even when the token predates a role change', async () => {
+      const prisma = app.get(PrismaService);
+      await prisma.user.update({
+        where: { email: adminEmail },
+        data: { role: Role.USER },
+      });
+      try {
+        await request(app.getHttpServer())
+          .get(adminPath)
+          .set('Authorization', `Bearer ${tokens.ADMIN}`)
+          .expect(403);
+      } finally {
+        await prisma.user.update({
+          where: { email: adminEmail },
+          data: { role: Role.ADMIN },
+        });
+      }
     });
   });
 
