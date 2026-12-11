@@ -37,18 +37,20 @@ describe('EventsService', () => {
     [Prisma.EventFindUniqueArgs]
   >();
   const update = jest.fn<Promise<Event>, [Prisma.EventUpdateArgs]>();
+  const remove = jest.fn<Promise<{ id: string }>, [Prisma.EventDeleteArgs]>();
   let service: EventsService;
 
   beforeEach(async () => {
     create.mockReset().mockResolvedValue(event);
     findUnique.mockReset();
     update.mockReset().mockResolvedValue(event);
+    remove.mockReset().mockResolvedValue({ id: event.id });
     const module = await Test.createTestingModule({
       providers: [
         EventsService,
         {
           provide: PrismaService,
-          useValue: { event: { create, findUnique, update } },
+          useValue: { event: { create, findUnique, update, delete: remove } },
         },
       ],
     }).compile();
@@ -153,6 +155,44 @@ describe('EventsService', () => {
       await expect(
         service.update(event.id, { eventCode: 'DUPLICATE' }),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes directly by ID and returns no event payload', async () => {
+      await expect(service.remove(event.id)).resolves.toBeUndefined();
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledWith({
+        where: { id: event.id },
+        select: { id: true },
+      });
+      expect(findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['P2025', NotFoundException],
+      ['P2003', ConflictException],
+    ] as const)(
+      'maps Prisma %s to the expected HTTP exception',
+      async (code, exception) => {
+        remove.mockRejectedValue(
+          new Prisma.PrismaClientKnownRequestError('Deletion rejected', {
+            code,
+            clientVersion: Prisma.prismaVersion.client,
+          }),
+        );
+
+        await expect(service.remove(event.id)).rejects.toBeInstanceOf(
+          exception,
+        );
+      },
+    );
+
+    it('propagates unexpected persistence errors', async () => {
+      const error = new Error('Unexpected persistence failure');
+      remove.mockRejectedValue(error);
+
+      await expect(service.remove(event.id)).rejects.toBe(error);
     });
   });
 

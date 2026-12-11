@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { type Event, Role } from '@prisma/client';
+import { type Event, Prisma, Role } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -586,6 +586,155 @@ describe('AppController (e2e)', () => {
         });
       }
     });
+    describe('DELETE /api/v1/events/:id', () => {
+      const eventCode = `delete-event-e2e-${randomUUID()}`;
+      const bookingTable = Prisma.raw(
+        `"EventBookingTest_${randomUUID().replaceAll('-', '')}"`,
+      );
+      const prisma = () => app.get(PrismaService);
+      let event: Event;
+      let bookingTableCreated = false;
+
+      beforeAll(async () => {
+        const [database] = await prisma().$queryRaw<{ name: string }[]>`
+          SELECT current_database() AS name
+        `;
+        expect(database.name).toBe('event_ticket_booking_test');
+        await prisma().$executeRaw`
+          CREATE TABLE ${bookingTable} (
+            "eventId" UUID NOT NULL REFERENCES "Event"("id") ON DELETE RESTRICT
+          )
+        `;
+        bookingTableCreated = true;
+      });
+
+      beforeEach(async () => {
+        event = await prisma().event.create({
+          data: {
+            eventCode,
+            name: 'Delete test event',
+            description: '',
+            venue: 'Civic Hall',
+            category: 'Music',
+            eventDate: new Date(Date.now() + 86_400_000),
+            ticketPrice: '25.00',
+            totalSeats: 50,
+          },
+        });
+      });
+
+      afterEach(async () => {
+        if (bookingTableCreated && event) {
+          await prisma()
+            .$executeRaw`DELETE FROM ${bookingTable} WHERE "eventId" = ${event.id}::uuid`;
+          await prisma().event.deleteMany({ where: { id: event.id } });
+        }
+      });
+
+      afterAll(async () => {
+        if (bookingTableCreated)
+          await prisma().$executeRaw`DROP TABLE ${bookingTable}`;
+      });
+
+      const path = (id: string) => `/api/v1/events/${id}`;
+      const remove = (id: string, role: Role = Role.ADMIN) =>
+        request(app.getHttpServer())
+          .delete(path(id))
+          .set('Authorization', `Bearer ${tokens[role]}`);
+
+      const insertBooking = (id: string) => prisma().$executeRaw`
+        INSERT INTO ${bookingTable} ("eventId") VALUES (${id}::uuid)
+      `;
+
+      it('returns an empty 204, removes the database row, then returns 404 on repeat', async () => {
+        const response = await remove(event.id).expect(204);
+        expect(response.text).toBe('');
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toBeNull();
+        await remove(event.id).expect(404);
+      });
+
+      it('returns 403 for a USER', async () => {
+        await remove(event.id, Role.USER).expect(403);
+      });
+
+      it('returns 401 for a missing, malformed, or invalid token', async () => {
+        await request(app.getHttpServer()).delete(path(event.id)).expect(401);
+        await request(app.getHttpServer())
+          .delete(path(event.id))
+          .set('Authorization', 'Bearer')
+          .expect(401);
+        await request(app.getHttpServer())
+          .delete(path(event.id))
+          .set('Authorization', 'Bearer not-a-jwt')
+          .expect(401);
+        const wrongSigner = new JwtService({
+          secret: 'different-signing-secret',
+        });
+        const invalidToken = wrongSigner.sign(
+          { sub: randomUUID() },
+          { expiresIn: 60 },
+        );
+        await request(app.getHttpServer())
+          .delete(path(event.id))
+          .set('Authorization', `Bearer ${invalidToken}`)
+          .expect(401);
+      });
+
+      it('returns 400 for an invalid UUID', async () => {
+        await remove('not-a-uuid').expect(400);
+      });
+
+      it('returns 404 for a valid UUID without an event', async () => {
+        const response = await remove(randomUUID()).expect(404);
+        expect(response.body).toMatchObject({ message: 'Event not found' });
+      });
+
+      it('returns 409 and preserves both rows if a booking references the event', async () => {
+        await insertBooking(event.id);
+        await remove(event.id).expect(409);
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toMatchObject({ id: event.id });
+        await expect(
+          prisma()
+            .$queryRaw`SELECT "eventId" FROM ${bookingTable} WHERE "eventId" = ${event.id}::uuid`,
+        ).resolves.toEqual([{ eventId: event.id }]);
+      });
+
+      it('allows only one of two simultaneous deletes to succeed', async () => {
+        const responses = await Promise.all([
+          remove(event.id),
+          remove(event.id),
+        ]);
+        expect(
+          responses.map(({ status }) => status).sort((a, b) => a - b),
+        ).toEqual([204, 404]);
+      });
+
+      it('keeps referential integrity when booking insertion races deletion', async () => {
+        const [deleted, booked] = await Promise.allSettled([
+          remove(event.id),
+          insertBooking(event.id),
+        ]);
+        expect(deleted.status).toBe('fulfilled');
+        if (deleted.status !== 'fulfilled') throw deleted.reason;
+        if (booked.status === 'fulfilled') {
+          expect(deleted.value.status).toBe(409);
+          await expect(
+            prisma().event.findUnique({ where: { id: event.id } }),
+          ).resolves.toMatchObject({ id: event.id });
+        } else {
+          expect(deleted.value.status).toBe(204);
+          expect(booked.reason).toMatchObject({
+            code: 'P2010',
+            meta: { code: '23503' },
+          });
+        }
+      });
+    });
+
     describe('PATCH /api/v1/events/:id', () => {
       const prefix = `patch-event-e2e-${randomUUID()}`;
       const otherCode = `${prefix}-other`;

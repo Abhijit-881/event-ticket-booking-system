@@ -57,6 +57,13 @@ function isDuplicateEventCode(error: unknown): boolean {
   );
 }
 
+function isMissingEvent(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2025'
+  );
+}
+
 @Injectable()
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -176,11 +183,29 @@ export class EventsService {
       if (isDuplicateEventCode(error)) {
         throw new ConflictException('Event code is already in use');
       }
+      if (isMissingEvent(error)) {
+        throw new NotFoundException('Event not found');
+      }
+      throw error;
+    }
+  }
+
+  async remove(id: string): Promise<void> {
+    try {
+      // PostgreSQL enforces restrictive foreign keys in the delete itself.
+      await this.prisma.event.delete({
+        where: { id },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (isMissingEvent(error)) {
+        throw new NotFoundException('Event not found');
+      }
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
+        error.code === 'P2003'
       ) {
-        throw new NotFoundException('Event not found');
+        throw new ConflictException('Event is in use and cannot be deleted');
       }
       throw error;
     }
