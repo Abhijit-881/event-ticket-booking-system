@@ -401,4 +401,105 @@ describe('Assessment API prefix compatibility', () => {
       db.event.findUnique({ where: { id: event.id } }),
     ).resolves.toEqual(event);
   });
+
+  describe('Step 2.3 protected event reads', () => {
+    const paths = ['/api/events', '/api/v1/events'] as const;
+    const category = `${tag}-protected-reads`;
+    let firstId: string;
+    let secondId: string;
+
+    beforeAll(async () => {
+      const later = await db.event.create({
+        data: {
+          ...eventPayload(),
+          description: '',
+          category,
+          eventDate: new Date(Date.now() + 172_800_000),
+        },
+      });
+      const earlier = await db.event.create({
+        data: { ...eventPayload(), description: '', category },
+      });
+      firstId = earlier.id;
+      secondId = later.id;
+    });
+
+    it.each([
+      '/api/events',
+      '/api/events/search',
+      '/api/v1/events',
+      '/api/v1/events/search',
+    ])(
+      'rejects anonymous GET %s using the JWT guard response',
+      async (path) => {
+        const response = await api().get(path).expect(401);
+        expect(response.body).toEqual({
+          statusCode: 401,
+          message: 'Unauthorized',
+        });
+      },
+    );
+
+    describe.each(paths)('%s authenticated reads', (path) => {
+      it.each([Role.USER, Role.ADMIN])(
+        'lists upcoming events for %s with the existing page shape',
+        async (role) => {
+          const token = role === Role.ADMIN ? adminToken : buyerToken;
+          const query = { page: 1, limit: 1 };
+          const response = await api()
+            .get(path)
+            .auth(token, { type: 'bearer' })
+            .query(query)
+            .expect(200);
+          const control = await api()
+            .get('/api/v1/events')
+            .auth(buyerToken, { type: 'bearer' })
+            .query(query)
+            .expect(200);
+
+          expect(response.body).toEqual(control.body);
+          expect(response.body).toMatchObject({
+            meta: {
+              page: 1,
+              limit: 1,
+              total: expect.any(Number),
+              totalPages: expect.any(Number),
+            },
+            data: [
+              expect.objectContaining({
+                id: expect.any(String),
+                eventDate: expect.any(String),
+              }),
+            ],
+          });
+        },
+      );
+
+      it.each([Role.USER, Role.ADMIN])(
+        'filters and sorts events for %s across pages',
+        async (role) => {
+          const token = role === Role.ADMIN ? adminToken : buyerToken;
+          const first = await api()
+            .get(`${path}/search`)
+            .auth(token, { type: 'bearer' })
+            .query({ category, page: 1, limit: 1 })
+            .expect(200);
+          const second = await api()
+            .get(`${path}/search`)
+            .auth(token, { type: 'bearer' })
+            .query({ category, page: 2, limit: 1 })
+            .expect(200);
+
+          expect(first.body).toEqual({
+            data: [expect.objectContaining({ id: firstId, category })],
+            meta: { page: 1, limit: 1, total: 2, totalPages: 2 },
+          });
+          expect(second.body).toEqual({
+            data: [expect.objectContaining({ id: secondId, category })],
+            meta: { page: 2, limit: 1, total: 2, totalPages: 2 },
+          });
+        },
+      );
+    });
+  });
 });
