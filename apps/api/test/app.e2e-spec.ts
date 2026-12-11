@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { randomUUID } from 'node:crypto';
 
 jest.mock('@nestjs/observe', () => ({
   createObserveModule: () => ({
@@ -40,6 +41,59 @@ describe('AppController (e2e)', () => {
     `).resolves.toEqual([
       { database: 'event_ticket_booking_test', port: 5433, major: 17 },
     ]);
+  });
+
+  describe('POST /api/v1/users/register', () => {
+    const path = '/api/v1/users/register';
+    const user = {
+      name: 'Ada Lovelace',
+      email: `registration-${randomUUID()}@example.invalid`,
+      password: 'valid-password',
+    };
+
+    afterEach(async () => {
+      await app
+        .get(PrismaService)
+        .user.deleteMany({ where: { email: user.email } });
+    });
+
+    it('rejects a client-provided role and invalid registration data', async () => {
+      for (const payload of [
+        { ...user, role: 'ADMIN' },
+        { ...user, email: 'invalid' },
+        { ...user, name: ' ' },
+        { ...user, password: 'short' },
+      ]) {
+        await request(app.getHttpServer()).post(path).send(payload).expect(400);
+      }
+    });
+
+    it('handles concurrent duplicates and returns only the safe fields', async () => {
+      const [first, second] = await Promise.all([
+        request(app.getHttpServer()).post(path).send(user),
+        request(app.getHttpServer()).post(path).send(user),
+      ]);
+      expect([first.status, second.status].sort((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
+      const created = first.status === 201 ? first : second;
+      const rejected = first.status === 409 ? first : second;
+      const prisma = app.get(PrismaService);
+      const stored = await prisma.user.findUniqueOrThrow({
+        where: { email: user.email },
+      });
+
+      expect(created.body).toEqual({
+        id: stored.id,
+        name: user.name,
+        email: user.email,
+        role: 'USER',
+        createdAt: stored.createdAt.toISOString(),
+      });
+      expect(stored.password).not.toBe(user.password);
+      expect(rejected.text).not.toContain(stored.password);
+      expect(rejected.text).not.toContain(user.password);
+    });
   });
 
   afterAll(async () => {
