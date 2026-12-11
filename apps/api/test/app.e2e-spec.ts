@@ -473,12 +473,30 @@ describe('AppController (e2e)', () => {
         .post(path(eventId))
         .set('Authorization', `Bearer ${token}`);
 
-    it('allows an authenticated USER to reach the read-only checks and returns 501 for an eligible request', async () => {
-      const response = await authenticated(upcoming.id)
+    it('allows an authenticated USER to book an eligible event', async () => {
+      const prisma = app.get(PrismaService);
+      const eligible = await prisma.event.create({
+        data: {
+          eventCode: `${prefix}-eligible`,
+          name: upcoming.name,
+          description: upcoming.description,
+          venue: upcoming.venue,
+          category: upcoming.category,
+          eventDate: upcoming.eventDate,
+          ticketPrice: upcoming.ticketPrice,
+          totalSeats: upcoming.totalSeats,
+        },
+      });
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      const response = await authenticated(eligible.id)
         .send({ tickets: 2 })
-        .expect(501);
+        .expect(201);
       expect(response.body).toMatchObject({
-        message: 'Booking creation is not implemented yet',
+        userId: user.id,
+        eventId: eligible.id,
+        quantity: 2,
+        status: 'CONFIRMED',
+        bookingCode: expect.any(String),
       });
     });
 
