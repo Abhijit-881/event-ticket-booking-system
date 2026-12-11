@@ -196,7 +196,7 @@ export class EventsService {
         return await this.prisma.event.update({ where: { id }, data });
       }
 
-      return await this.updateCapacity(id, data, totalSeats);
+      return await this.updateCapacity(id, data, () => totalSeats);
     } catch (error) {
       if (isDuplicateEventCode(error)) {
         throw new ConflictException('Event code is already in use');
@@ -229,10 +229,18 @@ export class EventsService {
     }
   }
 
+  addSeats(id: string, seats: number) {
+    return this.updateCapacity(id, {}, (currentTotalSeats) => {
+      const totalSeats = currentTotalSeats + seats;
+      validateTotalSeats(totalSeats);
+      return totalSeats;
+    });
+  }
+
   private updateCapacity(
     id: string,
     data: Prisma.EventUpdateInput,
-    totalSeats: number,
+    getTotalSeats: (currentTotalSeats: number) => number,
   ) {
     return this.prisma.$transaction(
       async (tx) => {
@@ -248,6 +256,7 @@ export class EventsService {
           throw new NotFoundException('Event not found');
         }
 
+        const totalSeats = getTotalSeats(current.totalSeats);
         const unavailableSeats = current.totalSeats - current.availableSeats;
         if (totalSeats < unavailableSeats) {
           throw new BadRequestException(

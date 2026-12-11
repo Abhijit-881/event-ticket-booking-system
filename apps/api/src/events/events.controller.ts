@@ -15,6 +15,7 @@ import {
 import { Role } from '@prisma/client';
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { AddSeatsDto } from './dto/add-seats.dto';
 import { CreateEventDto } from './dto/create-event.dto';
 import { ListEventsQueryDto } from './dto/list-events-query.dto';
 import { SearchEventsQueryDto } from './dto/search-events-query.dto';
@@ -47,6 +48,16 @@ export class EventsController {
   @Roles(Role.ADMIN)
   create(@Body() event: CreateEventDto) {
     return this.events.create(event);
+  }
+
+  @Post(':id/add-seats')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  addSeats(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() { seats }: AddSeatsDto,
+  ) {
+    return this.events.addSeats(id, seats);
   }
 
   @Put(':id')
