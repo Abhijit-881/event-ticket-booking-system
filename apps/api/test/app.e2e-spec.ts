@@ -395,6 +395,94 @@ describe('AppController (e2e)', () => {
         });
       }
     });
+    describe('POST /api/v1/events', () => {
+      const path = '/api/v1/events';
+      const eventCode = `event-e2e-${randomUUID()}`;
+      const event = {
+        eventCode,
+        name: 'Summer Concert',
+        venue: 'Civic Hall',
+        category: 'Music',
+        eventDate: new Date(Date.now() + 86_400_000).toISOString(),
+        ticketPrice: 125.5,
+        totalSeats: 50,
+      };
+
+      afterEach(async () => {
+        await app.get(PrismaService).event.deleteMany({ where: { eventCode } });
+      });
+
+      it('lets an ADMIN create an event and returns its persisted seat inventory', async () => {
+        const response = await request(app.getHttpServer())
+          .post(path)
+          .set('Authorization', `Bearer ${tokens.ADMIN}`)
+          .send(event)
+          .expect(201);
+
+        const stored = await app
+          .get(PrismaService)
+          .event.findUniqueOrThrow({ where: { eventCode } });
+        expect(response.body).toEqual({
+          ...event,
+          id: stored.id,
+          description: '',
+          ticketPrice: '125.5',
+          availableSeats: event.totalSeats,
+          createdAt: stored.createdAt.toISOString(),
+          updatedAt: stored.updatedAt.toISOString(),
+        });
+        expect(stored.availableSeats).toBe(event.totalSeats);
+      });
+
+      it('forbids a USER from creating an event', async () => {
+        await request(app.getHttpServer())
+          .post(path)
+          .set('Authorization', `Bearer ${tokens.USER}`)
+          .send(event)
+          .expect(403);
+      });
+
+      it('requires authentication', async () => {
+        await request(app.getHttpServer()).post(path).send(event).expect(401);
+      });
+
+      it('returns one success and one conflict for concurrent inserts with the same event code', async () => {
+        const responses = await Promise.all(
+          [1, 2].map(() =>
+            request(app.getHttpServer())
+              .post(path)
+              .set('Authorization', `Bearer ${tokens.ADMIN}`)
+              .send({ ...event, description: 'Outdoor show' }),
+          ),
+        );
+        expect(
+          responses.map(({ status }) => status).sort((a, b) => a - b),
+        ).toEqual([201, 409]);
+        const stored = await app
+          .get(PrismaService)
+          .event.findMany({ where: { eventCode } });
+        expect(stored).toHaveLength(1);
+        expect(stored[0].description).toBe('Outdoor show');
+      });
+
+      it.each([
+        ['past event date', { eventDate: '2000-01-01T00:00:00.000Z' }],
+        ['blank name', { name: ' ' }],
+        ['client-specified availability', { availableSeats: 20 }],
+        ['price outside the storage range', { ticketPrice: 10_000_000_000 }],
+        ['price smaller than one cent', { ticketPrice: 1e-7 }],
+        ['seat count outside the storage range', { totalSeats: 2_147_483_648 }],
+      ])('rejects %s without creating an event', async (_label, overrides) => {
+        await request(app.getHttpServer())
+          .post(path)
+          .set('Authorization', `Bearer ${tokens.ADMIN}`)
+          .send({ ...event, ...overrides })
+          .expect(400);
+        await expect(
+          app.get(PrismaService).event.count({ where: { eventCode } }),
+        ).resolves.toBe(0);
+      });
+    });
   });
 
   afterAll(async () => {
