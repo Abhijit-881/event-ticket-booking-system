@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -18,6 +20,15 @@ export class BookingsController {
   @Get('bookings/me')
   findMine(@Req() request: AuthenticatedRequest) {
     return this.bookings.findByUser(request.user.id);
+  }
+
+  @Post('bookings/:id/cancel')
+  @HttpCode(HttpStatus.OK)
+  cancel(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.bookings.cancel(bookingId, request.user.id);
   }
 
   @Post('events/:id/book')

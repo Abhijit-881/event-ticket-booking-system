@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Booking, Event, Prisma } from '@prisma/client';
+import { Booking, BookingStatus, Event, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 type BookingRequest = {
@@ -36,6 +36,45 @@ export class BookingsService {
         createdAt: true,
       },
     });
+  }
+
+  cancel(bookingId: string, userId: string): Promise<Booking> {
+    return this.prisma.$transaction(
+      async (transaction) => {
+        // Coordinate with purchases and capacity changes by locking the event first.
+        const [event] = await transaction.$queryRaw<{ id: string }[]>`
+          SELECT event."id"
+          FROM "Event" AS event
+          JOIN "Booking" AS booking ON booking."eventId" = event."id"
+          WHERE booking."id" = ${bookingId}::uuid
+            AND booking."userId" = ${userId}::uuid
+          FOR UPDATE OF event
+        `;
+        if (!event) {
+          throw new NotFoundException('Booking not found');
+        }
+
+        const where = { id: bookingId, userId, eventId: event.id };
+        // Read the status after obtaining the lock so a waiting request sees any prior cancellation.
+        const booking = await transaction.booking.findUnique({ where });
+        if (!booking) {
+          throw new NotFoundException('Booking not found');
+        }
+        if (booking.status === BookingStatus.CANCELLED) {
+          return booking;
+        }
+
+        await transaction.event.update({
+          where: { id: event.id },
+          data: { availableSeats: { increment: booking.quantity } },
+        });
+        return transaction.booking.update({
+          where,
+          data: { status: BookingStatus.CANCELLED },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   async book({ userId, eventId, tickets }: BookingRequest): Promise<Booking> {
