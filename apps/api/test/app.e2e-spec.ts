@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -214,6 +215,78 @@ describe('AppController (e2e)', () => {
         statusCode: 401,
         message: 'Invalid email or password',
         error: 'Unauthorized',
+      });
+    });
+
+    describe('GET /api/v1/auth/me', () => {
+      const profilePath = '/api/v1/auth/me';
+      let loginResponse: { id: string; accessToken: string };
+
+      beforeAll(async () => {
+        const response = await request(app.getHttpServer())
+          .post(path)
+          .send(credentials)
+          .expect(200);
+        loginResponse = response.body as typeof loginResponse;
+      });
+
+      it('returns the current user’s public profile for a valid login token', async () => {
+        const stored = await app.get(PrismaService).user.findUniqueOrThrow({
+          where: { email: credentials.email },
+        });
+        const response = await request(app.getHttpServer())
+          .get(profilePath)
+          .set('Authorization', `bEaReR ${loginResponse.accessToken}`)
+          .expect(200);
+
+        expect(response.body).toEqual({
+          id: stored.id,
+          name: stored.name,
+          email: stored.email,
+          role: stored.role,
+          createdAt: stored.createdAt.toISOString(),
+        });
+      });
+
+      it.each([
+        'missing authorization',
+        'wrong authorization scheme',
+        'malformed token',
+        'wrong signing secret',
+        'wrong signing algorithm',
+        'expired token',
+        'missing expiry',
+        'invalid user ID',
+        'nonexistent user',
+      ])('returns a generic 401 for %s', async (scenario) => {
+        const jwt = new JwtService({ secret: testJwtSecret });
+        const claims = { sub: loginResponse.id };
+        const authorization: Record<string, () => string | undefined> = {
+          'missing authorization': () => undefined,
+          'wrong authorization scheme': () =>
+            `Basic ${loginResponse.accessToken}`,
+          'malformed token': () => 'Bearer not-a-jwt',
+          'wrong signing secret': () =>
+            `Bearer ${jwt.sign(claims, { secret: 'different-signing-secret', expiresIn: 60 })}`,
+          'wrong signing algorithm': () =>
+            `Bearer ${jwt.sign(claims, { algorithm: 'HS384', expiresIn: 60 })}`,
+          'expired token': () =>
+            `Bearer ${jwt.sign(claims, { expiresIn: -60 })}`,
+          'missing expiry': () => `Bearer ${jwt.sign(claims)}`,
+          'invalid user ID': () =>
+            `Bearer ${jwt.sign({ sub: 'not-a-uuid' }, { expiresIn: 60 })}`,
+          'nonexistent user': () =>
+            `Bearer ${jwt.sign({ sub: randomUUID() }, { expiresIn: 60 })}`,
+        };
+        const header = authorization[scenario]();
+        const call = request(app.getHttpServer()).get(profilePath);
+        if (header) call.set('Authorization', header);
+
+        const response = await call.expect(401);
+        expect(response.body).toEqual({
+          statusCode: 401,
+          message: 'Unauthorized',
+        });
       });
     });
 

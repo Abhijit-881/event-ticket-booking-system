@@ -2,6 +2,8 @@ import type { JwtModuleOptions } from '@nestjs/jwt';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
+const JWT_ALGORITHM = 'HS256';
+
 export function resolveJwtOptions(env: NodeJS.ProcessEnv): JwtModuleOptions {
   const secret = env.JWT_SECRET;
   if (!secret || Buffer.byteLength(secret.trim(), 'utf8') < 32) {
@@ -18,7 +20,11 @@ export function resolveJwtOptions(env: NodeJS.ProcessEnv): JwtModuleOptions {
     throw new Error('JWT_EXPIRES_IN_SECONDS must be a positive integer');
   }
 
-  return { secret, signOptions: { algorithm: 'HS256', expiresIn } };
+  return {
+    secret,
+    signOptions: { algorithm: JWT_ALGORITHM, expiresIn },
+    verifyOptions: { algorithms: [JWT_ALGORITHM] },
+  };
 }
 
 export function loadJwtOptions(): JwtModuleOptions {

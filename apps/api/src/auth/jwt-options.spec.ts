@@ -10,6 +10,7 @@ describe('JWT configuration', () => {
     expect(resolveJwtOptions(env)).toEqual({
       secret: env.JWT_SECRET,
       signOptions: { algorithm: 'HS256', expiresIn: 900 },
+      verifyOptions: { algorithms: ['HS256'] },
     });
   });
 
