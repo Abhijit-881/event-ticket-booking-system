@@ -71,4 +71,7 @@ model Booking {
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   event Event @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([eventId, status])
 }
