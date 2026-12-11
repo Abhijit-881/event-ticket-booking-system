@@ -1,0 +1,15 @@
+﻿{
+  "name": "incubyte-event-booking",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "dev:api": "pnpm --filter api start:dev",
+    "dev:web": "pnpm --filter web dev",
+    "test": "pnpm --filter api test",
+    "test:watch": "pnpm --filter api test:watch",
+    "test:cov": "pnpm --filter api test:cov",
+    "test:e2e": "pnpm --filter api test:e2e",
+    "build": "pnpm -r build"
+  }
+}
