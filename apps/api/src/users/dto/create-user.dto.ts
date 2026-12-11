@@ -6,6 +6,7 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
+import { BCRYPT_MAX_PASSWORD_BYTES } from '../password';
 
 function rejectMalformedUnicode({ value }: { value: unknown }): unknown {
   // The email and byte-length validators throw on unpaired UTF-16 surrogates.
@@ -27,6 +28,8 @@ export class CreateUserDto {
   @Transform(rejectMalformedUnicode)
   @IsString()
   @MinLength(8)
-  @IsByteLength(0, 72, { message: 'password must be at most 72 bytes' })
+  @IsByteLength(0, BCRYPT_MAX_PASSWORD_BYTES, {
+    message: `password must be at most ${BCRYPT_MAX_PASSWORD_BYTES} bytes`,
+  })
   password!: string;
 }

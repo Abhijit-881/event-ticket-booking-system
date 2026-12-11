@@ -5,6 +5,8 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { randomUUID } from 'node:crypto';
+import { getRounds } from 'bcrypt';
+import { verifyPassword } from '../src/users/password';
 
 jest.mock('@nestjs/observe', () => ({
   createObserveModule: () => ({
@@ -91,8 +93,32 @@ describe('AppController (e2e)', () => {
         createdAt: stored.createdAt.toISOString(),
       });
       expect(stored.password).not.toBe(user.password);
+      expect(getRounds(stored.password)).toBe(12);
+      await expect(
+        verifyPassword(user.password, stored.password),
+      ).resolves.toBe(true);
+      await expect(
+        verifyPassword('wrong-password', stored.password),
+      ).resolves.toBe(false);
+      expect(created.text).not.toContain(user.password);
+      expect(created.text).not.toContain(stored.password);
       expect(rejected.text).not.toContain(stored.password);
       expect(rejected.text).not.toContain(user.password);
+    });
+
+    it('rejects a password over 72 UTF-8 bytes without storing or echoing it', async () => {
+      const password = 'é'.repeat(37);
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .send({ ...user, password })
+        .expect(400);
+
+      expect(response.text).not.toContain(password);
+      await expect(
+        app
+          .get(PrismaService)
+          .user.findUnique({ where: { email: user.email } }),
+      ).resolves.toBeNull();
     });
   });
 

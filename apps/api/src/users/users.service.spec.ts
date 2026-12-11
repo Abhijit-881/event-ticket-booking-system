@@ -77,6 +77,15 @@ describe('UsersService', () => {
     );
   });
 
+  it('does not persist a password that bcrypt would truncate when called outside the HTTP pipe', async () => {
+    create.mockResolvedValue(registeredUser);
+
+    await expect(
+      service.register({ ...input, password: 'é'.repeat(37) }),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('returns one success and one conflict when simultaneous inserts collide', async () => {
     create
       .mockResolvedValueOnce(registeredUser)

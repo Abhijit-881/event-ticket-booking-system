@@ -1,15 +1,15 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
-import { hash } from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateUserDto } from './dto/create-user.dto';
+import { hashPassword } from './password';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async register({ name, email, password }: CreateUserDto) {
-    const passwordHash = await hash(password, 12);
+    const passwordHash = await hashPassword(password);
 
     try {
       return await this.prisma.user.create({
