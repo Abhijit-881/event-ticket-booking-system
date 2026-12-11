@@ -54,6 +54,130 @@ describe('AppController (e2e)', () => {
     ]);
   });
 
+  describe('GET /api/v1/events', () => {
+    const path = '/api/v1/events';
+    const prefix = `upcoming-e2e-${randomUUID()}`;
+    const pastCode = `${prefix}-past`;
+    const upcomingCodes = [`${prefix}-a`, `${prefix}-b`, `${prefix}-c`];
+
+    beforeAll(async () => {
+      const now = Date.now();
+      await app.get(PrismaService).event.createMany({
+        data: [pastCode, ...upcomingCodes].map((eventCode, index) => ({
+          eventCode,
+          name: 'Listing test event',
+          description: '',
+          venue: 'Civic Hall',
+          category: 'Music',
+          eventDate: new Date(now + [-60_000, 60_000, 60_000, 120_000][index]),
+          ticketPrice: 15,
+          totalSeats: 50,
+        })),
+      });
+    });
+
+    afterAll(async () => {
+      await app.get(PrismaService).event.deleteMany({
+        where: { eventCode: { startsWith: prefix } },
+      });
+    });
+
+    it('is public and returns upcoming events using the default pagination', async () => {
+      const response = await request(app.getHttpServer()).get(path).expect(200);
+      const total = await app.get(PrismaService).event.count({
+        where: { eventDate: { gt: new Date() } },
+      });
+      expect(response.body.meta).toEqual({
+        total,
+        page: 1,
+        limit: 20,
+        totalPages: Math.ceil(total / 20),
+      });
+      const events = response.body.data as {
+        eventCode: string;
+        eventDate: string;
+      }[];
+      const returnedCodes = events.map(({ eventCode }) => eventCode);
+      expect(returnedCodes).toEqual(expect.arrayContaining(upcomingCodes));
+      expect(returnedCodes).not.toContain(pastCode);
+      expect(
+        events.every(({ eventDate }) => Date.parse(eventDate) > Date.now()),
+      ).toBe(true);
+    });
+
+    it('paginates chronologically with stable ordering for equal dates', async () => {
+      const expected = await app.get(PrismaService).event.findMany({
+        where: { eventDate: { gt: new Date() } },
+        orderBy: [{ eventDate: 'asc' }, { id: 'asc' }],
+        take: 2,
+        select: { id: true },
+      });
+      const [first, second] = await Promise.all(
+        [1, 2].map((page) =>
+          request(app.getHttpServer())
+            .get(path)
+            .query({ page, limit: 1 })
+            .expect(200),
+        ),
+      );
+      expect(first.body.data).toEqual([expect.objectContaining(expected[0])]);
+      expect(second.body.data).toEqual([expect.objectContaining(expected[1])]);
+      expect(second.body.meta).toMatchObject({ page: 2, limit: 1 });
+    });
+
+    it('returns an empty page past the end of the result set', async () => {
+      const total = await app.get(PrismaService).event.count({
+        where: { eventDate: { gt: new Date() } },
+      });
+      const page = total + 1;
+      const response = await request(app.getHttpServer())
+        .get(path)
+        .query({ page, limit: 1 })
+        .expect(200);
+      expect(response.body).toEqual({
+        data: [],
+        meta: { total, page, limit: 1, totalPages: total },
+      });
+    });
+
+    it('returns zero upcoming events once the last event has started', async () => {
+      const latest = await app.get(PrismaService).event.findFirstOrThrow({
+        orderBy: { eventDate: 'desc' },
+        select: { eventDate: true },
+      });
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(latest.eventDate.getTime());
+      try {
+        const response = await request(app.getHttpServer())
+          .get(path)
+          .expect(200);
+        expect(response.body).toEqual({
+          data: [],
+          meta: { total: 0, page: 1, limit: 20, totalPages: 0 },
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it.each([
+      'page=0',
+      'page=-1',
+      'page=1.5',
+      'page=',
+      'page=1e2',
+      'page=1&page=2',
+      'limit=0',
+      'limit=101',
+      'limit=abc',
+      'page=2147483648&limit=100',
+      'category=Music',
+    ])('rejects invalid query %s', async (query) => {
+      await request(app.getHttpServer()).get(`${path}?${query}`).expect(400);
+    });
+  });
+
   describe('POST /api/v1/users/register', () => {
     const path = '/api/v1/users/register';
     const user = {

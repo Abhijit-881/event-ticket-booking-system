@@ -6,13 +6,42 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateEventDto } from './dto/create-event.dto';
+import type { ListEventsQueryDto } from './dto/list-events-query.dto';
 
 const MAX_TICKET_PRICE = '9999999999.99';
-const MAX_TOTAL_SEATS = 2_147_483_647;
+const MAX_POSTGRES_INTEGER = 2_147_483_647;
 
 @Injectable()
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listUpcoming({ page, limit }: ListEventsQueryDto) {
+    const skip = (page - 1) * limit;
+    if (skip > MAX_POSTGRES_INTEGER) {
+      throw new BadRequestException(
+        'page and limit produce an offset that is too large',
+      );
+    }
+
+    const where = { eventDate: { gt: new Date(Date.now()) } };
+    const [data, total] = await this.prisma.$transaction(
+      [
+        this.prisma.event.findMany({
+          where,
+          orderBy: [{ eventDate: 'asc' }, { id: 'asc' }],
+          skip,
+          take: limit,
+        }),
+        this.prisma.event.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
+  }
 
   async create({
     eventCode,
@@ -44,10 +73,10 @@ export class EventsService {
     if (
       !Number.isInteger(totalSeats) ||
       totalSeats < 1 ||
-      totalSeats > MAX_TOTAL_SEATS
+      totalSeats > MAX_POSTGRES_INTEGER
     ) {
       throw new BadRequestException(
-        `totalSeats must be an integer between 1 and ${MAX_TOTAL_SEATS}`,
+        `totalSeats must be an integer between 1 and ${MAX_POSTGRES_INTEGER}`,
       );
     }
 
