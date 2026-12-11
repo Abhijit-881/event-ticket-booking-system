@@ -390,6 +390,157 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  describe('POST /api/v1/events/:id/book', () => {
+    const prefix = `booking-request-e2e-${randomUUID()}`;
+    const email = `${prefix}@example.invalid`;
+    const password = 'booking-request-test-password';
+    const path = (eventId: string) => `/api/v1/events/${eventId}/book`;
+    const unknownId = randomUUID();
+    let token: string;
+    let upcoming: Event;
+    let past: Event;
+
+    beforeAll(async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/users/register')
+        .send({ name: 'Booking test user', email, password })
+        .expect(201);
+      const login = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email, password })
+        .expect(200);
+      expect(login.body.role).toBe(Role.USER);
+      token = (login.body as { accessToken: string }).accessToken;
+      const prisma = app.get(PrismaService);
+      const event = {
+        name: 'Booking test event',
+        description: '',
+        venue: 'Civic Hall',
+        category: 'Music',
+        ticketPrice: '20.00',
+        totalSeats: 3,
+      };
+      upcoming = await prisma.event.create({
+        data: {
+          ...event,
+          eventCode: `${prefix}-future`,
+          eventDate: new Date(Date.now() + 86_400_000),
+        },
+      });
+      past = await prisma.event.create({
+        data: {
+          ...event,
+          eventCode: `${prefix}-past`,
+          eventDate: new Date('2000-01-01T00:00:00Z'),
+        },
+      });
+    });
+
+    afterEach(async () => {
+      const prisma = app.get(PrismaService);
+      const ids = [upcoming.id, past.id];
+      await expect(
+        prisma.booking.count({ where: { eventId: { in: ids } } }),
+      ).resolves.toBe(0);
+      const events = await prisma.event.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, availableSeats: true },
+      });
+      expect(events).toHaveLength(2);
+      expect(events).toEqual(
+        expect.arrayContaining(
+          [upcoming, past].map(({ id, availableSeats }) => ({
+            id,
+            availableSeats,
+          })),
+        ),
+      );
+    });
+
+    afterAll(async () => {
+      const prisma = app.get(PrismaService);
+      await prisma.booking.deleteMany({
+        where: { event: { eventCode: { startsWith: prefix } } },
+      });
+      await prisma.event.deleteMany({
+        where: { eventCode: { startsWith: prefix } },
+      });
+      await prisma.user.deleteMany({ where: { email } });
+    });
+
+    const authenticated = (eventId: string) =>
+      request(app.getHttpServer())
+        .post(path(eventId))
+        .set('Authorization', `Bearer ${token}`);
+
+    it('allows an authenticated USER to reach the read-only checks and returns 501 for an eligible request', async () => {
+      const response = await authenticated(upcoming.id)
+        .send({ tickets: 2 })
+        .expect(501);
+      expect(response.body).toMatchObject({
+        message: 'Booking creation is not implemented yet',
+      });
+    });
+
+    it.each([
+      ['missing tickets', {}],
+      ['zero tickets', { tickets: 0 }],
+      ['negative tickets', { tickets: -1 }],
+      ['decimal tickets', { tickets: 1.5 }],
+      ['string tickets', { tickets: '2' }],
+      ['null tickets', { tickets: null }],
+      ['an array body', [{ tickets: 2 }]],
+      ['unknown fields', { tickets: 2, extra: true }],
+      ['client-supplied user ID', { tickets: 2, userId: randomUUID() }],
+    ])('returns 400 for %s without writing', async (_label, body) => {
+      await authenticated(upcoming.id).send(body).expect(400);
+    });
+
+    it('returns 401 for missing authentication', async () => {
+      await request(app.getHttpServer())
+        .post(path(upcoming.id))
+        .send({ tickets: 1 })
+        .expect(401);
+    });
+
+    it('returns 401 for an invalid JWT', async () => {
+      await request(app.getHttpServer())
+        .post(path(upcoming.id))
+        .set('Authorization', 'Bearer not-a-jwt')
+        .send({ tickets: 1 })
+        .expect(401);
+    });
+
+    it('returns 400 for an invalid event UUID', async () => {
+      await authenticated('not-a-uuid').send({ tickets: 1 }).expect(400);
+    });
+
+    it('returns 404 for an unknown event', async () => {
+      const response = await authenticated(unknownId)
+        .send({ tickets: 1 })
+        .expect(404);
+      expect(response.body).toMatchObject({ message: 'Event not found' });
+    });
+
+    it('returns 409 for an event that has already started', async () => {
+      const response = await authenticated(past.id)
+        .send({ tickets: 1 })
+        .expect(409);
+      expect(response.body).toMatchObject({
+        message: 'Event has already started',
+      });
+    });
+
+    it('returns 409 for insufficient seats', async () => {
+      const response = await authenticated(upcoming.id)
+        .send({ tickets: 4 })
+        .expect(409);
+      expect(response.body).toMatchObject({
+        message: 'Insufficient available seats',
+      });
+    });
+  });
+
   describe('POST /api/v1/users/register', () => {
     const path = '/api/v1/users/register';
     const user = {
