@@ -339,4 +339,115 @@ describe('POST /api/v1/events/:id/book — atomic booking', () => {
       availableSeats: 0,
     });
   });
+
+  describe('Step 6 persistence and inventory validation', () => {
+    it('rejects a booking at the exact event start without writing', async () => {
+      const now = Date.now();
+      const event = await createEvent(3, new Date(now));
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        const response = await book(event.id, 1).expect(409);
+        expect(response.body).toMatchObject({
+          message: 'Event has already started',
+        });
+      } finally {
+        clock.mockRestore();
+      }
+      await expectNoBookingChange(event);
+    });
+
+    it('books exactly the remaining seats at the storage limits and preserves every cent', async () => {
+      const tickets = 2_147_483_647;
+      const event = await createEvent(tickets);
+      await db.event.update({
+        where: { id: event.id },
+        data: { ticketPrice: '9999999999.99' },
+      });
+      const response = await book(event.id, tickets).expect(201);
+      expect(response.body).toMatchObject({
+        quantity: tickets,
+        ticketPrice: '9999999999.99',
+        totalAmount: '21474836469978525163.53',
+      });
+
+      const saved = await db.booking.findFirstOrThrow({
+        where: { eventId: event.id },
+      });
+      expect(saved.quantity).toBe(tickets);
+      expect(saved.totalAmount.toFixed(2)).toBe('21474836469978525163.53');
+      await expect(
+        db.event.findUnique({ where: { id: event.id } }),
+      ).resolves.toMatchObject({ totalSeats: tickets, availableSeats: 0 });
+      await book(event.id, 1, secondBuyer).expect(409);
+      await expect(
+        db.booking.count({ where: { eventId: event.id } }),
+      ).resolves.toBe(1);
+      await expect(
+        db.event.findUnique({ where: { id: event.id } }),
+      ).resolves.toMatchObject({ availableSeats: 0 });
+    });
+
+    it('persists unique booking codes and the timestamps returned on creation', async () => {
+      const event = await createEvent();
+      const first = await book(event.id, 1).expect(201);
+      const second = await book(event.id, 1, secondBuyer).expect(201);
+      const bookings = await db.booking.findMany({
+        where: { eventId: event.id },
+      });
+      expect(bookings).toHaveLength(2);
+      expect(new Set(bookings.map(({ bookingCode }) => bookingCode)).size).toBe(
+        2,
+      );
+      for (const { id, bookingCode, createdAt, updatedAt } of bookings) {
+        expect([first.body, second.body]).toContainEqual(
+          expect.objectContaining({
+            id,
+            bookingCode,
+            createdAt: createdAt.toISOString(),
+            updatedAt: updatedAt.toISOString(),
+          }),
+        );
+      }
+
+      await expect(
+        db.booking.update({
+          where: { id: bookings[1].id },
+          data: { bookingCode: bookings[0].bookingCode },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+      await expect(
+        db.booking.findUnique({ where: { id: bookings[1].id } }),
+      ).resolves.toEqual(bookings[1]);
+    });
+
+    it.each([
+      { quantity: 0, total: '0.00', constraint: 'Booking_quantity_positive' },
+      {
+        quantity: 1,
+        total: '19.99',
+        constraint: 'Booking_total_amount_matches_quantity',
+      },
+    ])(
+      'enforces $constraint at the PostgreSQL write boundary',
+      async ({ quantity, total, constraint }) => {
+        const event = await createEvent();
+        await book(event.id, 1).expect(201);
+        const saved = await db.booking.findFirstOrThrow({
+          where: { eventId: event.id },
+        });
+
+        await expect(db.$executeRaw`
+        UPDATE "Booking"
+        SET "quantity" = ${quantity}::integer, "totalAmount" = ${total}::numeric
+        WHERE "id" = ${saved.id}::uuid
+      `).rejects.toMatchObject({
+          code: 'P2010',
+          meta: { code: '23514', message: expect.stringContaining(constraint) },
+        });
+        await expect(
+          db.booking.findUnique({ where: { id: saved.id } }),
+        ).resolves.toEqual(saved);
+      },
+    );
+  });
 });

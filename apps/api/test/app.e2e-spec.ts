@@ -514,6 +514,26 @@ describe('AppController (e2e)', () => {
       await authenticated(upcoming.id).send(body).expect(400);
     });
 
+    describe('Step 6 request validation', () => {
+      it.each([
+        ['an array quantity', { tickets: [2] }],
+        ['an object quantity', { tickets: { count: 2 } }],
+        [
+          'a quantity above the PostgreSQL integer limit',
+          { tickets: 2_147_483_648 },
+        ],
+      ])('returns 400 for %s without writing', async (_label, body) => {
+        await authenticated(upcoming.id).send(body).expect(400);
+      });
+
+      it('rejects malformed JSON without writing', async () => {
+        await authenticated(upcoming.id)
+          .set('Content-Type', 'application/json')
+          .send('{"tickets":')
+          .expect(400);
+      });
+    });
+
     it('returns 401 for missing authentication', async () => {
       await request(app.getHttpServer())
         .post(path(upcoming.id))
