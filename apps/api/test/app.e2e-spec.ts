@@ -178,6 +178,150 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/events/search', () => {
+    const path = '/api/v1/events/search';
+    const prefix = `search-e2e-${randomUUID()}`;
+    const category = `${prefix}-music`;
+    const venue = `${prefix} Hall`;
+    const dates = [
+      '2000-01-01T12:00:00Z',
+      '2090-05-01T12:00:00Z',
+      '2090-05-02T23:59:59.999Z',
+      '2090-05-03T00:00:00Z',
+    ];
+    let fixtures: Event[];
+
+    beforeAll(async () => {
+      fixtures = await app.get(PrismaService).event.createManyAndReturn({
+        data: dates.map((date, index) => ({
+          eventCode: `${prefix}-${index}`,
+          name: `${prefix} ${['Jazz Past', 'Jazz 100%', 'Jazz 100X Finale', 'Rock'][index]}`,
+          venue: index === 3 ? `${prefix} Arena` : venue,
+          category: index === 3 ? `${prefix}-rock` : category,
+          eventDate: new Date(date),
+          ticketPrice: ['5.00', '10.10', '20.20', '30.30'][index],
+          description: '',
+          totalSeats: 20,
+        })),
+      });
+    });
+
+    afterAll(async () => {
+      await app
+        .get(PrismaService)
+        .event.deleteMany({ where: { eventCode: { startsWith: prefix } } });
+    });
+
+    it.each([
+      ['name', () => ({ name: `${prefix.toUpperCase()} jAzZ` }), [0, 1, 2]],
+      ['literal wildcard', () => ({ name: `${prefix} Jazz 100%` }), [1]],
+      ['venue', () => ({ venue: `${prefix.toUpperCase()} hAl` }), [0, 1, 2]],
+      ['category', () => ({ category }), [0, 1, 2]],
+      ['start date', () => ({ name: prefix, startDate: '2090-05-02' }), [2, 3]],
+      ['end date', () => ({ name: prefix, endDate: '2090-05-02' }), [0, 1, 2]],
+      ['minimum price', () => ({ name: prefix, minPrice: '20.20' }), [2, 3]],
+      ['maximum price', () => ({ name: prefix, maxPrice: '10.10' }), [0, 1]],
+      [
+        'combined filters',
+        () => ({
+          name: `${prefix} jazz`,
+          venue,
+          category,
+          startDate: '2090-05-01T17:30:00+05:30',
+          endDate: '2090-05-02',
+          minPrice: '10.10',
+          maxPrice: '20.20',
+        }),
+        [1, 2],
+      ],
+      ['no matches', () => ({ name: `${prefix} missing` }), []],
+    ] as const)(
+      'is public and filters by %s',
+      async (_label, query, expected) => {
+        const response = await request(app.getHttpServer())
+          .get(path)
+          .query(query())
+          .expect(200);
+        const { data, meta } = response.body as {
+          data: Event[];
+          meta: unknown;
+        };
+        expect(data.map(({ eventCode }) => eventCode)).toEqual(
+          expected.map((index) => `${prefix}-${index}`),
+        );
+        expect(meta).toEqual({
+          total: expected.length,
+          page: 1,
+          limit: 20,
+          totalPages: expected.length ? 1 : 0,
+        });
+      },
+    );
+
+    it('returns the upcoming listing when no filters are supplied', async () => {
+      const result = await request(app.getHttpServer()).get(path).expect(200);
+      const listing = await request(app.getHttpServer())
+        .get('/api/v1/events')
+        .expect(200);
+      expect(result.body).toEqual(listing.body);
+    });
+
+    it('orders results deterministically and paginates up to the maximum limit', async () => {
+      const prisma = app.get(PrismaService);
+      const tied = fixtures.filter(
+        (event) =>
+          event.eventCode === `${prefix}-1` ||
+          event.eventCode === `${prefix}-2`,
+      );
+      await prisma.event.updateMany({
+        where: { id: { in: tied.map(({ id }) => id) } },
+        data: { eventDate: new Date(dates[1]) },
+      });
+      const expectedIds = tied.map(({ id }) => id).sort();
+      const first = await request(app.getHttpServer())
+        .get(path)
+        .query({ category, page: 2, limit: 1 })
+        .expect(200);
+      expect(first.body).toMatchObject({
+        data: [{ id: expectedIds[0] }],
+        meta: { total: 3, page: 2, limit: 1, totalPages: 3 },
+      });
+      const second = await request(app.getHttpServer())
+        .get(path)
+        .query({ category, page: 3, limit: 1 })
+        .expect(200);
+      expect(second.body).toMatchObject({ data: [{ id: expectedIds[1] }] });
+      const maximum = await request(app.getHttpServer())
+        .get(path)
+        .query({ category, limit: 100 })
+        .expect(200);
+      expect(maximum.body).toMatchObject({ meta: { limit: 100, total: 3 } });
+    });
+
+    it.each([
+      'startDate=2090-02-30',
+      'endDate=not-a-date',
+      'startDate=2090-05-03&endDate=2090-05-02',
+      'minPrice=NaN',
+      'maxPrice=-1',
+      'maxPrice=10usd',
+      'minPrice=10.11&maxPrice=10.10',
+      'page=0',
+      'limit=101',
+      'category=',
+      'name=one&name=two',
+      'minPrice=1&minPrice=2',
+      'unrecognized=value',
+    ])('rejects malformed or invalid query %s', async (query) => {
+      const response = await request(app.getHttpServer())
+        .get(`${path}?${query}`)
+        .expect(400);
+      expect(response.body.message).not.toBe(
+        'Validation failed (uuid is expected)',
+      );
+    });
+  });
+
   describe('GET /api/v1/events/:id', () => {
     const path = '/api/v1/events';
     const prefix = `event-details-e2e-${randomUUID()}`;

@@ -16,6 +16,7 @@ import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { CreateEventDto } from './dto/create-event.dto';
 import { ListEventsQueryDto } from './dto/list-events-query.dto';
+import { SearchEventsQueryDto } from './dto/search-events-query.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { EventsService } from './events.service';
 
@@ -27,6 +28,12 @@ export class EventsController {
   @Get()
   listUpcoming(@Query() pagination: ListEventsQueryDto) {
     return this.events.listUpcoming(pagination);
+  }
+
+  @Public()
+  @Get('search')
+  search(@Query() query: SearchEventsQueryDto) {
+    return this.events.search(query);
   }
 
   @Public()

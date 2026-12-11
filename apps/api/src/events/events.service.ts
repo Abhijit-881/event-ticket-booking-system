@@ -8,7 +8,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateEventDto } from './dto/create-event.dto';
 import type { ListEventsQueryDto } from './dto/list-events-query.dto';
+import type { SearchEventsQueryDto } from './dto/search-events-query.dto';
 import type { UpdateEventDto } from './dto/update-event.dto';
+import { eventSearchWhere } from './event-search.filters';
 
 const MAX_TICKET_PRICE = '9999999999.99';
 const MAX_POSTGRES_INTEGER = 2_147_483_647;
@@ -68,7 +70,24 @@ function isMissingEvent(error: unknown): boolean {
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listUpcoming({ page, limit }: ListEventsQueryDto) {
+  async listUpcoming(pagination: ListEventsQueryDto) {
+    return this.listEvents(
+      { eventDate: { gt: new Date(Date.now()) } },
+      pagination,
+    );
+  }
+
+  async search(query: SearchEventsQueryDto) {
+    const where = eventSearchWhere(query);
+    return Object.keys(where).length
+      ? this.listEvents(where, query)
+      : this.listUpcoming(query);
+  }
+
+  private async listEvents(
+    where: Prisma.EventWhereInput,
+    { page, limit }: ListEventsQueryDto,
+  ) {
     const skip = (page - 1) * limit;
     if (skip > MAX_POSTGRES_INTEGER) {
       throw new BadRequestException(
@@ -76,7 +95,6 @@ export class EventsService {
       );
     }
 
-    const where = { eventDate: { gt: new Date(Date.now()) } };
     const [data, total] = await this.prisma.$transaction(
       [
         this.prisma.event.findMany({
