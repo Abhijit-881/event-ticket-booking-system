@@ -72,7 +72,10 @@ export async function observeEventContention<T>(
 }
 
 export type BookingFault =
-  'booking insertion' | 'seat deduction' | 'seat restoration';
+  | 'booking insertion'
+  | 'seat deduction'
+  | 'seat restoration'
+  | { addedTotalSeats: number };
 
 export async function withBookingCommitFault<T>(
   db: PrismaClient,
@@ -81,12 +84,16 @@ export async function withBookingCommitFault<T>(
   remainingSeats: number,
   operation: () => PromiseLike<T>,
 ) {
+  const seatAddition = typeof target === 'object';
   if (
     !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(
       eventId,
     ) ||
     !Number.isSafeInteger(remainingSeats) ||
-    remainingSeats < 0
+    remainingSeats < 0 ||
+    (seatAddition &&
+      (!Number.isSafeInteger(target.addedTotalSeats) ||
+        target.addedTotalSeats < remainingSeats))
   ) {
     throw new Error('Invalid booking fault fixture');
   }
@@ -102,11 +109,18 @@ export async function withBookingCommitFault<T>(
     target === 'booking insertion'
       ? Prisma.raw('"Booking"')
       : Prisma.raw('"Event"');
-  const seatComparison = Prisma.raw(target === 'seat restoration' ? '>' : '<');
+  const seatComparison = Prisma.raw(
+    seatAddition || target === 'seat restoration' ? '>' : '<',
+  );
+  const totalSeatsCondition = seatAddition
+    ? Prisma.sql`AND "totalSeats" = ${Prisma.raw(String(target.addedTotalSeats))}`
+    : Prisma.empty;
   const bookingStatus =
     target === 'seat restoration'
       ? Prisma.sql`AND status = 'CANCELLED'`
-      : Prisma.empty;
+      : seatAddition
+        ? Prisma.sql`AND status = 'CONFIRMED'`
+        : Prisma.empty;
   const statement =
     target === 'booking insertion'
       ? Prisma.sql`AFTER INSERT ON "Booking"
@@ -127,7 +141,7 @@ export async function withBookingCommitFault<T>(
         IF EXISTS (SELECT 1 FROM public."Booking" WHERE "eventId" = ${event} ${bookingStatus})
            AND EXISTS (
              SELECT 1 FROM public."Event"
-             WHERE id = ${event} AND "availableSeats" = ${seats}
+             WHERE id = ${event} AND "availableSeats" = ${seats} ${totalSeatsCondition}
            ) THEN
           PERFORM nextval(${sequence});
         END IF;
