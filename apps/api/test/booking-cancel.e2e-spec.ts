@@ -315,4 +315,78 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
     expect(results.map(({ status }) => status)).toEqual([200, 201]);
     await expectInventory(17);
   });
+
+  describe('Step 5 cancellation rules', () => {
+    it.each([
+      {
+        label: 'one millisecond before the event starts',
+        offset: 1,
+        status: 200,
+      },
+      { label: 'at the exact event start', offset: 0, status: 409 },
+      {
+        label: 'one millisecond after the event starts',
+        offset: -1,
+        status: 409,
+      },
+    ])('$label returns $status', async ({ offset, status }) => {
+      const now = Date.now();
+      const zoneOffsetMs = 330 * 60_000;
+      const eventDate = new Date(now + offset + zoneOffsetMs)
+        .toISOString()
+        .replace('Z', '+05:30');
+      await db.event.update({ where: { id: eventId }, data: { eventDate } });
+
+      // Freeze the application clock only for the request, leaving database and I/O timers real.
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        const response = await cancel(booking.id, owner);
+        expect(response.status).toBe(status);
+        if (status === 409) {
+          expect(response.body).toMatchObject({
+            statusCode: 409,
+            message: 'Event has already started',
+          });
+        }
+      } finally {
+        clock.mockRestore();
+      }
+
+      if (status === 409) {
+        await expectBookingUnchanged();
+        await expectInventory(18);
+      } else {
+        await expect(
+          db.booking.findUnique({ where: { id: booking.id } }),
+        ).resolves.toMatchObject({ status: BookingStatus.CANCELLED });
+        await expectInventory(20);
+      }
+    });
+
+    it('returns the same cancelled booking on retry without changing inventory', async () => {
+      const first = await cancel(booking.id, owner).expect(200);
+      expect(first.body).toMatchObject({
+        id: booking.id,
+        status: BookingStatus.CANCELLED,
+      });
+      const eventAfterFirst = await db.event.findUniqueOrThrow({
+        where: { id: eventId },
+      });
+      await expectInventory(20);
+
+      const repeated = await cancel(booking.id, owner).expect(200);
+
+      expect(repeated.body).toEqual(first.body);
+      await expect(
+        db.booking.findUnique({ where: { id: booking.id } }),
+      ).resolves.toMatchObject({
+        status: BookingStatus.CANCELLED,
+        updatedAt: new Date((first.body as { updatedAt: string }).updatedAt),
+      });
+      await expect(
+        db.event.findUniqueOrThrow({ where: { id: eventId } }),
+      ).resolves.toEqual(eventAfterFirst);
+      await expectInventory(20);
+    });
+  });
 });
