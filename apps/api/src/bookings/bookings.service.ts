@@ -42,8 +42,10 @@ export class BookingsService {
     return this.prisma.$transaction(
       async (transaction) => {
         // Coordinate with purchases and capacity changes by locking the event first.
-        const [event] = await transaction.$queryRaw<{ id: string }[]>`
-          SELECT event."id"
+        const [event] = await transaction.$queryRaw<
+          Pick<Event, 'id' | 'eventDate'>[]
+        >`
+          SELECT event."id", event."eventDate"
           FROM "Event" AS event
           JOIN "Booking" AS booking ON booking."eventId" = event."id"
           WHERE booking."id" = ${bookingId}::uuid
@@ -62,6 +64,9 @@ export class BookingsService {
         }
         if (booking.status === BookingStatus.CANCELLED) {
           return booking;
+        }
+        if (event.eventDate.getTime() <= Date.now()) {
+          throw new ConflictException('Event has already started');
         }
 
         await transaction.event.update({
