@@ -586,6 +586,167 @@ describe('AppController (e2e)', () => {
         });
       }
     });
+    describe('PATCH /api/v1/events/:id', () => {
+      const prefix = `patch-event-e2e-${randomUUID()}`;
+      const otherCode = `${prefix}-other`;
+      const path = '/api/v1/events';
+      let event: Event;
+      const prisma = () => app.get(PrismaService);
+
+      beforeEach(async () => {
+        const data = {
+          name: 'Patch test event',
+          description: 'Original description',
+          venue: 'Civic Hall',
+          category: 'Music',
+          eventDate: new Date(Date.now() + 86_400_000),
+          ticketPrice: '125.50',
+          totalSeats: 50,
+          updatedAt: new Date('2000-01-01T00:00:00Z'),
+        };
+        event = await prisma().event.create({
+          data: { ...data, eventCode: `${prefix}-target` },
+        });
+        await prisma().event.create({
+          data: { ...data, eventCode: otherCode },
+        });
+      });
+
+      afterEach(async () => {
+        await prisma().event.deleteMany({
+          where: { eventCode: { startsWith: prefix } },
+        });
+      });
+
+      function patch(id: string, role: Role = Role.ADMIN) {
+        return request(app.getHttpServer())
+          .patch(`${path}/${id}`)
+          .set('Authorization', `Bearer ${tokens[role]}`);
+      }
+
+      it('lets an ADMIN update selected fields and preserves the rest', async () => {
+        const response = await patch(event.id)
+          .send({ name: 'Updated event', description: '' })
+          .expect(200);
+        const stored = await prisma().event.findUniqueOrThrow({
+          where: { id: event.id },
+        });
+
+        expect(response.body).toEqual({
+          ...event,
+          name: 'Updated event',
+          description: '',
+          ticketPrice: event.ticketPrice.toString(),
+          eventDate: event.eventDate.toISOString(),
+          createdAt: event.createdAt.toISOString(),
+          updatedAt: stored.updatedAt.toISOString(),
+        });
+        expect(stored.updatedAt > event.updatedAt).toBe(true);
+      });
+
+      it('updates all supported fields and adjusts availability while preserving unavailable seats', async () => {
+        await prisma().event.update({
+          where: { id: event.id },
+          data: { availableSeats: 45 },
+        });
+        const changes = {
+          eventCode: `${prefix}-updated`,
+          name: 'New name',
+          description: 'New details',
+          venue: 'New venue',
+          category: 'Conference',
+          eventDate: new Date(Date.now() + 172_800_000).toISOString(),
+          ticketPrice: 0,
+          totalSeats: 60,
+        };
+        const response = await patch(event.id).send(changes).expect(200);
+
+        expect(response.body).toMatchObject({
+          ...changes,
+          ticketPrice: '0',
+          availableSeats: 55,
+        });
+        const reduced = await patch(event.id)
+          .send({ totalSeats: 5 })
+          .expect(200);
+        expect(reduced.body).toMatchObject({
+          totalSeats: 5,
+          availableSeats: 0,
+        });
+        await patch(event.id).send({ totalSeats: 4 }).expect(400);
+        await expect(
+          prisma().event.findUnique({ where: { id: event.id } }),
+        ).resolves.toMatchObject({ totalSeats: 5, availableSeats: 0 });
+      });
+
+      it('keeps inventory consistent across simultaneous capacity updates', async () => {
+        await prisma().event.update({
+          where: { id: event.id },
+          data: { availableSeats: 45 },
+        });
+        await Promise.all(
+          [60, 70].map((totalSeats) =>
+            patch(event.id).send({ totalSeats }).expect(200),
+          ),
+        );
+        const stored = await prisma().event.findUniqueOrThrow({
+          where: { id: event.id },
+        });
+        expect(stored.totalSeats - stored.availableSeats).toBe(5);
+      });
+
+      it('forbids a USER', async () => {
+        await patch(event.id, Role.USER)
+          .send({ name: 'Forbidden' })
+          .expect(403);
+      });
+
+      it('rejects a missing or invalid token', async () => {
+        await request(app.getHttpServer())
+          .patch(`${path}/${event.id}`)
+          .send({ name: 'Denied' })
+          .expect(401);
+        await request(app.getHttpServer())
+          .patch(`${path}/${event.id}`)
+          .set('Authorization', 'Bearer not-a-jwt')
+          .send({ name: 'Denied' })
+          .expect(401);
+      });
+
+      it('returns a not-found error for an unknown UUID', async () => {
+        const response = await patch(randomUUID())
+          .send({ name: 'Unknown' })
+          .expect(404);
+        expect(response.body).toMatchObject({ message: 'Event not found' });
+      });
+
+      it('returns 409 for a duplicate event code', async () => {
+        await patch(event.id).send({ eventCode: otherCode }).expect(409);
+      });
+
+      it('rejects an invalid UUID or a missing request body', async () => {
+        await patch('not-a-uuid').send({ name: 'Invalid UUID' }).expect(400);
+        await patch(event.id).expect(400);
+      });
+
+      it.each([
+        ['empty body', {}],
+        ['blank name', { name: ' ' }],
+        ['null text', { venue: null }],
+        ['null description', { description: null }],
+        ['past date', { eventDate: '2000-01-01T00:00:00Z' }],
+        ['invalid price', { ticketPrice: '125.5' }],
+        ['invalid capacity', { totalSeats: 0 }],
+        ['client-provided ID', { id: randomUUID() }],
+        ['client-provided availability', { availableSeats: 50 }],
+        ['client-provided createdAt', { createdAt: '2030-01-01T00:00:00Z' }],
+        ['client-provided updatedAt', { updatedAt: '2030-01-01T00:00:00Z' }],
+        ['unknown field', { unknown: true }],
+      ])('rejects %s', async (_label, body) => {
+        await patch(event.id).send(body).expect(400);
+      });
+    });
+
     describe('POST /api/v1/events', () => {
       const path = '/api/v1/events';
       const eventCode = `event-e2e-${randomUUID()}`;

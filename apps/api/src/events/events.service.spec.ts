@@ -36,15 +36,20 @@ describe('EventsService', () => {
     Promise<Event | null>,
     [Prisma.EventFindUniqueArgs]
   >();
+  const update = jest.fn<Promise<Event>, [Prisma.EventUpdateArgs]>();
   let service: EventsService;
 
   beforeEach(async () => {
     create.mockReset().mockResolvedValue(event);
     findUnique.mockReset();
+    update.mockReset().mockResolvedValue(event);
     const module = await Test.createTestingModule({
       providers: [
         EventsService,
-        { provide: PrismaService, useValue: { event: { create, findUnique } } },
+        {
+          provide: PrismaService,
+          useValue: { event: { create, findUnique, update } },
+        },
       ],
     }).compile();
     service = module.get(EventsService);
@@ -95,6 +100,60 @@ describe('EventsService', () => {
     create.mockRejectedValue(error);
 
     await expect(service.create(input)).rejects.toBe(error);
+  });
+
+  describe('update', () => {
+    it('persists only supplied fields and returns the updated event', async () => {
+      const updated = { ...event, name: 'New name', description: '' };
+      update.mockResolvedValue(updated);
+
+      await expect(
+        service.update(event.id, { name: updated.name, description: '' }),
+      ).resolves.toEqual(updated);
+      expect(update).toHaveBeenCalledWith({
+        where: { id: event.id },
+        data: { name: updated.name, description: '' },
+      });
+    });
+
+    it.each([
+      ['an empty patch', {}],
+      ['a past date', { eventDate: '2000-01-01T00:00:00Z' }],
+      ['a price with too many decimal places', { ticketPrice: 1.001 }],
+      ['a capacity outside the database range', { totalSeats: 2_147_483_648 }],
+    ])('rejects %s before writing', async (_label, patch) => {
+      await expect(service.update(event.id, patch)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('maps a missing event to 404', async () => {
+      update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Record not found', {
+          code: 'P2025',
+          clientVersion: Prisma.prismaVersion.client,
+        }),
+      );
+
+      await expect(
+        service.update(event.id, { name: 'New name' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('maps a duplicate event code to 409', async () => {
+      update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: Prisma.prismaVersion.client,
+          meta: { target: ['eventCode'] },
+        }),
+      );
+
+      await expect(
+        service.update(event.id, { eventCode: 'DUPLICATE' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   describe('findById', () => {
