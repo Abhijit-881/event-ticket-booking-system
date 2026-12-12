@@ -4,25 +4,20 @@
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const { createHmac, randomBytes } = require('node:crypto')
-const { existsSync, readFileSync, writeFileSync } = require('node:fs')
+const { existsSync, writeFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { after, before, test } = require('node:test')
 const { setTimeout: delay } = require('node:timers/promises')
-const { parseEnv } = require('node:util')
+const { apiDirectory, apiOrigin, check, openIntegrationDatabase, readProfile, request: response, verifiedWrite: writeToIntegration } = require('./target.cjs')
 const { openBrowser, BrowserTestError } = require('./chrome.cjs')
 
-const apiDirectory = resolve(__dirname, '../..')
 process.env.TS_NODE_PROJECT = resolve(apiDirectory, 'tsconfig.json')
 process.env.DEBUG = ''
 process.env.RUST_LOG = 'off'
 require('ts-node/register/transpile-only')
-const { PrismaClient } = require('@prisma/client')
 const { hashPassword, verifyPassword } = require('../../src/users/password.ts')
 
-const apiOrigin = 'http://localhost:3000'
-const database = 'event_ticket_booking_integration'
-const owner = 'event_ticket_booking_integration_app'
-const settings = parseEnv(readFileSync(resolve(apiDirectory, '.env.integration.local'), 'utf8'))
+const settings = readProfile('.env.integration.local')
 const keep = process.env.INTEGRATION_KEEP_AUTH_FIXTURES === '1'
 const localFixtureFile = resolve(apiDirectory, '.env.integration-auth.local')
 const suffix = randomBytes(6).toString('hex')
@@ -42,10 +37,6 @@ const sensitive = [user, admin, temporary, missing, invalid, escalation].map(ent
 const tokens = []
 let browser, db, connected, userToken, adminToken, userId, adminId, failed, firstRegistration
 
-function check(condition, message) {
-  assert.equal(Boolean(condition), true, message)
-}
-
 function scenario(name, verify) {
   test(name, { timeout: 90_000 }, async () => {
     try {
@@ -58,45 +49,12 @@ function scenario(name, verify) {
   })
 }
 
-async function identify(client) {
-  const [identity] = await client.$queryRawUnsafe(
-    "SELECT current_database() AS db, current_schema() AS schema, host(inet_server_addr()) AS host, inet_server_port() AS port, current_user AS role, current_user=pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=current_database()",
-  )
-  check(identity?.db === database && identity.schema === 'public' && identity.host === '127.0.0.1' &&
-    identity.port === 5433 && identity.role === owner && identity.owner, 'Connected integration database identity mismatch')
-}
-
-async function verifyRunningTarget() {
-  await identify(db)
-  const sockets = execFileSync('netstat.exe', ['-ano', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true })
-  const listener = sockets.match(/^\s*TCP\s+0\.0\.0\.0:3000\s+\S+\s+LISTENING\s+(\d+)/m)
-  check(listener, 'Could not identify the local NestJS listener')
-  const ports = new Set([...sockets.matchAll(/^\s*TCP\s+127\.0\.0\.1:(\d+)\s+127\.0\.0\.1:5433\s+ESTABLISHED\s+(\d+)/gm)]
-    .filter((match) => match[2] === listener[1]).map((match) => Number(match[1])))
-  const clients = await db.$queryRawUnsafe(
-    "SELECT client_port AS port FROM pg_stat_activity WHERE datname=current_database() AND usename=current_user AND client_addr='127.0.0.1'::inet AND pid<>pg_backend_pid()",
-  )
-  check(ports.size > 0 && [...ports].every((port) => clients.some((client) => client.port === port)), 'API listener is not connected exclusively to the verified integration target on port 5433')
-}
-
-function verifiedWrite(write) {
-  return db.$transaction(async (tx) => {
-    await identify(tx)
-    return write(tx)
-  })
-}
+function verifiedWrite(write) { return writeToIntegration(db, write) }
 
 async function provision(entry, role) {
   const password = await hashPassword(entry.password)
   sensitive.push(password)
   return verifiedWrite((tx) => tx.user.create({ data: { name: entry.name, email: entry.email, password, role }, select: { id: true } }))
-}
-
-async function response(path, method = 'GET', body, token) {
-  const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (token) headers.Authorization = 'Bearer ' + token
-  return fetch(apiOrigin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error' })
 }
 
 async function submit(values, path) {
@@ -154,26 +112,14 @@ function expiredToken(id) {
 }
 
 before(async () => {
-  check(URL.canParse(settings.DATABASE_URL), 'Malformed isolated database setting')
-  const url = new URL(settings.DATABASE_URL)
-  check(settings.NODE_ENV === 'development' && url.protocol === 'postgresql:' &&
-    url.hostname === '127.0.0.1' && url.port === '5433' && url.pathname === '/' + database &&
-    url.search === '?schema=public' && url.username === owner && url.password && !url.hash,
-  'Invalid dedicated integration profile')
   check(Buffer.byteLength(settings.JWT_SECRET ?? '', 'utf8') >= 32, 'Missing integration signing configuration')
-  sensitive.push(settings.DATABASE_URL, decodeURIComponent(url.password), settings.JWT_SECRET)
   if (keep) {
     check(!existsSync(localFixtureFile), 'Retained fixture profile already exists. Rerun without retention.')
     execFileSync('git', ['check-ignore', '-q', '.env.integration-auth.local'], { cwd: apiDirectory, windowsHide: true })
   }
-  db = new PrismaClient({ datasourceUrl: url.href, log: [] })
-  try {
-    await verifyRunningTarget()
-  } catch (error) {
-    if (error?.code === 'ERR_ASSERTION') throw error
-    throw Error('Could not verify the live integration database and API binding')
-  }
+  db = await openIntegrationDatabase()
   connected = true
+  sensitive.push(settings.DATABASE_URL, decodeURIComponent(new URL(settings.DATABASE_URL).password), settings.JWT_SECRET)
   browser = await openBrowser()
 }, { timeout: 30_000 })
 

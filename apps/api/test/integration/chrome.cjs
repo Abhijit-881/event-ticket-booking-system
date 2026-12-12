@@ -41,6 +41,7 @@ async function openBrowser() {
       socket.addEventListener('error', () => reject(Error('Chrome DevTools websocket failed')), { once: true })
     })
     let nextId = 0
+    let onPaused
     const pending = new Map()
     const seen = new Map()
     socket.addEventListener('message', ({ data }) => {
@@ -55,6 +56,9 @@ async function openBrowser() {
         const { url, method: verb, headers } = params.request
         const bearer = Object.entries(headers).some(([key, value]) => key.toLowerCase() === 'authorization' && /^Bearer \S+$/.test(value))
         const record = { id: params.requestId, url, verb, bearer }
+        if (verb === 'POST' && url.endsWith('/book') && params.request.postData) {
+          try { record.tickets = JSON.parse(params.request.postData).tickets } catch { /* A malformed body fails the ticket assertion. */ }
+        }
         network.push(record)
         seen.set(record.id, record)
       } else if (method === 'Network.responseReceived' && seen.has(params.requestId)) {
@@ -63,6 +67,8 @@ async function openBrowser() {
         seen.get(params.requestId).finished = true
       } else if (method === 'Network.loadingFailed' && seen.has(params.requestId)) {
         seen.get(params.requestId).failed = true
+      } else if (method === 'Fetch.requestPaused') {
+        onPaused?.(params)
       }
     })
 
@@ -116,6 +122,25 @@ async function openBrowser() {
       async body(record) {
         const result = await send('Network.getResponseBody', { requestId: record.id })
         return JSON.parse(result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body)
+      },
+      async holdResponse(path, verb) {
+        let paused
+        onPaused = (event) => {
+          if (event.request.method === verb && !paused) paused = event.requestId
+          else void send('Fetch.continueResponse', { requestId: event.requestId }).catch(() => {})
+        }
+        await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:3000' + path, requestStage: 'Response' }] })
+        return {
+          wait: () => until(async () => Boolean(paused), 'Expected real HTTP response was not held'),
+          async release() {
+            try {
+              if (paused) await send('Fetch.continueResponse', { requestId: paused })
+            } finally {
+              await send('Fetch.disable')
+              onPaused = undefined
+            }
+          },
+        }
       },
     }
   } catch (error) {
