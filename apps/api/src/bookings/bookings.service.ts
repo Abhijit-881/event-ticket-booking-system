@@ -63,7 +63,7 @@ export class BookingsService {
           throw new NotFoundException('Booking not found');
         }
         if (booking.status === BookingStatus.CANCELLED) {
-          return booking;
+          throw new ConflictException('Booking is already cancelled');
         }
         if (event.eventDate.getTime() <= Date.now()) {
           throw new ConflictException('Event has already started');
