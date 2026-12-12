@@ -23,6 +23,7 @@ if (process.argv[2] === '--probe-schema-engine') {
 } else if (
   process.argv[1]?.replaceAll('\\', '/').endsWith('/prisma/build/index.js')
 ) {
+  const failStartup = process.env.PRISMA_PROBE_FAIL_STARTUP === '1';
   const spawn = childProcess.spawn;
   childProcess.spawn = (file, args, options) => {
     const direct = resolve(file) === __filename;
@@ -46,6 +47,16 @@ if (process.argv[2] === '--probe-schema-engine') {
       throw new Error('Probe blocked a database mutation');
     }
     if (command === 'can-connect-to-database') {
+      if (failStartup) {
+        const pinnedUrl = new URL(process.env.TEST_DATABASE_URL);
+        pinnedUrl.hostname = '[::1]';
+        const pinned = wrapped
+          ? shellCommand.includes(pinnedUrl.href)
+          : args[args.indexOf('--datasource') + 1] === pinnedUrl.href;
+        if (pinned) process.stdout.write('IDENTITY_PROBE_ENGINE_PINNED\n');
+        process.stdout.write('IDENTITY_PROBE_ENGINE_STARTUP_FAILURE\n');
+        throw new Error('Synthetic schema-engine startup failure');
+      }
       process.stdout.write('IDENTITY_PROBE_ENGINE_CONNECT\n');
     }
     const engine = spawn(
@@ -82,10 +93,12 @@ if (process.argv[2] === '--probe-schema-engine') {
           process.stdout.write('IDENTITY_PROBE_QUERY\n');
           return [
             {
-              database: 'event_ticket_booking',
+              database: failStartup
+                ? 'event_ticket_booking_test'
+                : 'event_ticket_booking',
               port: 5433,
               schema: 'public',
-              address: '127.0.0.1',
+              address: failStartup ? '::1' : '127.0.0.1',
             },
           ];
         }

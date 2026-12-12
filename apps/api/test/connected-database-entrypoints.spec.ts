@@ -39,6 +39,14 @@ function probe(
       `Database entrypoint probe could not complete (${result.error?.name ?? result.signal})`,
     );
   }
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+function summarize(result: ReturnType<typeof probe>) {
   // Never include complete subprocess output or connection strings in assertions.
   const output = result.stdout + result.stderr;
   return {
@@ -53,7 +61,7 @@ function probe(
   };
 }
 
-function deploy(testDatabaseUrl = testUrl) {
+function deploy(testDatabaseUrl = testUrl, failStartup = false) {
   const args = ['--filter', 'api', 'exec', 'prisma', 'migrate', 'deploy'];
   const command =
     process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'pnpm';
@@ -65,6 +73,9 @@ function deploy(testDatabaseUrl = testUrl) {
     PRISMA_SCHEMA_ENGINE_BINARY: migrationProbe,
     NODE_OPTIONS: `--require "${migrationProbe.replaceAll('\\', '/')}"`,
     CHECKPOINT_DISABLE: '1',
+    ...(failStartup
+      ? { DEBUG: 'prisma:*', PRISMA_PROBE_FAIL_STARTUP: '1' }
+      : {}),
   });
 }
 
@@ -72,7 +83,7 @@ it('aborts the main E2E setup before the event-reader write on an identity misma
   const { setupFiles = [] } = JSON.parse(
     readFileSync(join(__dirname, 'jest-e2e.json'), 'utf8'),
   ) as { setupFiles?: string[] };
-  const { status, events, sanitized } = probe(
+  const result = probe(
     process.execPath,
     [
       require.resolve('jest/bin/jest'),
@@ -88,6 +99,7 @@ it('aborts the main E2E setup before the event-reader write on an identity misma
     ],
     apiDir,
   );
+  const { status, events, sanitized } = summarize(result);
   expect({ status, events, sanitized }).toEqual({
     status: 1,
     events: ['CONNECT', 'QUERY', 'DISCONNECT'],
@@ -96,7 +108,7 @@ it('aborts the main E2E setup before the event-reader write on an identity misma
 });
 
 it('rejects an invalid test URL before the Prisma deploy engine runs', () => {
-  expect(deploy(`${testUrl}&token=${secret}`)).toEqual({
+  expect(summarize(deploy(`${testUrl}&token=${secret}`))).toEqual({
     status: 1,
     events: [],
     sanitized: true,
@@ -105,7 +117,8 @@ it('rejects an invalid test URL before the Prisma deploy engine runs', () => {
 });
 
 it('aborts the documented Prisma deploy command before any mutation on an identity mismatch', () => {
-  const { status, events, sanitized, configurationRejected } = deploy();
+  const { status, events, sanitized, configurationRejected } =
+    summarize(deploy());
   const identityChecked = events.includes('QUERY');
   const mutationRequested = events.includes('MUTATION');
   expect({
@@ -120,5 +133,47 @@ it('aborts the documented Prisma deploy command before any mutation on an identi
     mutationRequested: false,
     sanitized: true,
     configurationRejected: false,
+  });
+});
+
+it('keeps Prisma debug output free of credentials after verified identity and engine startup failure', () => {
+  const result = deploy(testUrl, true);
+  const { status, events } = summarize(result);
+  expect({ status, events }).toEqual({
+    status: 1,
+    events: [
+      'CONNECT',
+      'QUERY',
+      'DISCONNECT',
+      'ENGINE_PINNED',
+      'ENGINE_STARTUP_FAILURE',
+    ],
+  });
+  expect(
+    (result.stdout + result.stderr).includes(
+      'Synthetic schema-engine startup failure',
+    ),
+  ).toBe(true);
+
+  const pinnedUrl = new URL(testUrl);
+  pinnedUrl.hostname = '[::1]';
+  const disclosure = (output: string) => ({
+    username: output.includes(username),
+    password: output.includes(password),
+    originalUrl: output.includes(testUrl),
+    pinnedUrl: output.includes(pinnedUrl.href),
+  });
+  const noDisclosure = {
+    username: false,
+    password: false,
+    originalUrl: false,
+    pinnedUrl: false,
+  };
+  expect({
+    stdout: disclosure(result.stdout),
+    stderr: disclosure(result.stderr),
+  }).toEqual({
+    stdout: noDisclosure,
+    stderr: noDisclosure,
   });
 });
