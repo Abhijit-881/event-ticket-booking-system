@@ -2,19 +2,31 @@ import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-option
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
+const invalidOriginMessage =
+  'CORS_ALLOWED_ORIGINS must list explicit HTTP or HTTPS origins';
+
 function parseOrigin(value: string): string {
+  // Check the original token before trimming or parsing can hide invalid input.
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f) {
+      throw new Error(invalidOriginMessage);
+    }
+  }
+  if (value.normalize('NFKC').includes('*')) {
+    throw new Error(invalidOriginMessage);
+  }
+
   const origin = value.trim();
-  const url = URL.parse(origin);
   // Accept only scheme and authority. URL parsing alone can normalize path
   // segments, escaped characters, or empty credentials out of the input.
-  if (
-    !url ||
-    !/^https?:\/\/[^/?#@\\%*\s]+$/i.test(origin) ||
-    origin.endsWith(':')
-  ) {
-    throw new Error(
-      'CORS_ALLOWED_ORIGINS must list explicit HTTP or HTTPS origins',
-    );
+  if (!/^https?:\/\/[^/?#@\\%\s]+$/i.test(origin) || origin.endsWith(':')) {
+    throw new Error(invalidOriginMessage);
+  }
+
+  const url = URL.parse(origin);
+  if (!url?.hostname || url.hostname.includes('*')) {
+    throw new Error(invalidOriginMessage);
   }
   return url.origin;
 }
