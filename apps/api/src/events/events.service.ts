@@ -10,17 +10,18 @@ import type { CreateEventDto } from './dto/create-event.dto';
 import type { ListEventsQueryDto } from './dto/list-events-query.dto';
 import type { SearchEventsQueryDto } from './dto/search-events-query.dto';
 import type { UpdateEventDto } from './dto/update-event.dto';
+import { parseEventDate } from './event-date';
 import { eventSearchWhere } from './event-search.filters';
 
 const MAX_TICKET_PRICE = '9999999999.99';
 const MAX_POSTGRES_INTEGER = 2_147_483_647;
 
 function parseFutureEventDate(value: string): Date {
-  const eventDate = new Date(value);
-  if (!(eventDate.getTime() > Date.now())) {
+  const timestamp = parseEventDate(value);
+  if (!(timestamp > Date.now())) {
     throw new BadRequestException('eventDate must be in the future');
   }
-  return eventDate;
+  return new Date(timestamp);
 }
 
 function parseTicketPrice(value: number): Prisma.Decimal {

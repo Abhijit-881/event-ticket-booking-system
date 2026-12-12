@@ -1,6 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
 import {
-  isISO8601,
   IsInt,
   IsNumber,
   IsString,
@@ -11,6 +10,7 @@ import {
   ValidatorConstraint,
   type ValidatorConstraintInterface,
 } from 'class-validator';
+import { parseEventDate } from '../event-date';
 
 export const WhenProvided = () =>
   ValidateIf((_event, value: unknown) => value !== undefined);
@@ -46,12 +46,7 @@ export const EventText = () =>
 @ValidatorConstraint({ name: 'futureEventDate' })
 class FutureEventDate implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
-    return (
-      typeof value === 'string' &&
-      /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value) &&
-      isISO8601(value, { strict: true, strictSeparator: true }) &&
-      Date.parse(value) > Date.now()
-    );
+    return parseEventDate(value) > Date.now();
   }
 
   defaultMessage(): string {
