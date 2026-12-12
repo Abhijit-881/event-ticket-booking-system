@@ -152,6 +152,59 @@ describe('login', () => {
     expect(heading('My bookings')).toBeVisible()
   })
 
+  it('preserves a protected bookings return path with a trailing slash', async () => {
+    mockedRequest.mockResolvedValueOnce(loginResult)
+    const { user } = renderAuth('/bookings/')
+
+    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await fill(user, credentials)
+    await user.click(submit('Log in'))
+
+    await waitFor(() => expect(path().textContent).toBe('/bookings/'))
+    expect(heading('My bookings')).toBeVisible()
+    expect(mockedRequest).toHaveBeenCalledWith('/api/bookings/me', expect.objectContaining({ accessToken }))
+  })
+
+  it.each(['', '/'])('returns to an event detail link after signing in to book (suffix "%s")', async (suffix) => {
+    const destination = '/events/' + detailEvent.id + suffix
+    const { user } = renderAuth(destination)
+
+    await user.click(await screen.findByRole('link', { name: 'Sign in to book tickets' }))
+    mockedRequest.mockResolvedValueOnce(loginResult)
+    await fill(user, credentials)
+    await user.click(submit('Log in'))
+
+    await waitFor(() => expect(path().textContent).toBe(destination))
+    expect(await screen.findByRole('heading', { level: 1, name: detailEvent.name })).toBeVisible()
+    expect(screen.getByLabelText('Ticket quantity')).toBeVisible()
+  })
+
+  it.each(['/events/%ZZ', '/events/../bookings', '/admin/events/folder%2Fitem/edit'])(
+    'continues to reject malformed return paths (%s)',
+    async (from) => {
+      mockedRequest.mockResolvedValueOnce(loginResult)
+      const { user } = renderAuth('/login', { from })
+      await fill(user, credentials)
+      await user.click(submit('Log in'))
+
+      await waitFor(() => expect(path().textContent).toBe('/events'))
+      expect(heading('Events')).toBeVisible()
+    },
+  )
+
+  it('does not bypass ADMIN authorization when login originated on an admin page', async () => {
+    mockedRequest.mockResolvedValueOnce(loginResult)
+    const { user } = renderAuth('/admin')
+
+    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await fill(user, credentials)
+    await user.click(submit('Log in'))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Access denied' })).toBeVisible()
+    expect(path().textContent).toBe('/unauthorized')
+    expect(mockedRequest).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['https://other.example.invalid/', '//other.example.invalid/', '/\\other.example.invalid/'])(
     'falls back to events after login with an unsafe return path (%s)',
     async (from) => {
