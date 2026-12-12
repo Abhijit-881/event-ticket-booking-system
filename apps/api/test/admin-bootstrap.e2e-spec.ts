@@ -9,6 +9,7 @@ import { parseEnv } from 'node:util';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
 import { verifyPassword } from '../src/users/password';
 
 jest.mock('@nestjs/observe', () => ({
@@ -91,7 +92,11 @@ describe('Local first-admin bootstrap', () => {
     });
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      // Use the client already verified against this suite's disposable schema.
+      .overrideProvider(PrismaService)
+      .useValue(db)
+      .compile();
     app = module.createNestApplication();
     await app.init();
   });

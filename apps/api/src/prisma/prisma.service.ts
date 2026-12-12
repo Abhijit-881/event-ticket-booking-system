@@ -6,6 +6,23 @@ import {
 import { PrismaClient } from '@prisma/client';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { loadTestDatabaseUrl } from './test-database-url';
+
+function loadDatabaseUrl(): string {
+  if (process.env.NODE_ENV === 'test') return loadTestDatabaseUrl();
+
+  const datasourceUrl =
+    process.env.DATABASE_URL ??
+    (existsSync('.env')
+      ? parseEnv(readFileSync('.env', 'utf8')).DATABASE_URL
+      : undefined);
+  if (!datasourceUrl) {
+    throw new Error(
+      'DATABASE_URL must be configured in apps/api/.env or the environment',
+    );
+  }
+  return datasourceUrl;
+}
 
 @Injectable()
 export class PrismaService
@@ -13,21 +30,7 @@ export class PrismaService
   implements OnModuleInit, OnApplicationShutdown
 {
   constructor() {
-    const key =
-      process.env.NODE_ENV === 'test' ? 'TEST_DATABASE_URL' : 'DATABASE_URL';
-    const datasourceUrl =
-      process.env[key] ??
-      (existsSync('.env')
-        ? parseEnv(readFileSync('.env', 'utf8'))[key]
-        : undefined);
-
-    if (!datasourceUrl) {
-      throw new Error(
-        `${key} must be configured in apps/api/.env or the environment`,
-      );
-    }
-
-    super({ datasourceUrl });
+    super({ datasourceUrl: loadDatabaseUrl() });
   }
 
   async onModuleInit(): Promise<void> {

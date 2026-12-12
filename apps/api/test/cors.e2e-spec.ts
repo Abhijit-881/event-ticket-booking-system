@@ -13,7 +13,7 @@ const loginPath = '/api/auth/login';
 
 function startApi(overrides: NodeJS.ProcessEnv) {
   const unusedDatabase =
-    'postgresql://unused:unused@127.0.0.1:1/cors_test_unused';
+    'postgresql://unused:unused@127.0.0.1:5433/event_ticket_booking_test';
   const env = { ...process.env };
   delete env.CORS_ALLOWED_ORIGINS;
   delete env.CORS_ALLOW_CREDENTIALS;
