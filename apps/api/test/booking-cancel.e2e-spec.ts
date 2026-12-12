@@ -408,7 +408,7 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
       }
     });
 
-    it('returns the same cancelled booking on retry without changing inventory', async () => {
+    it('returns a conflict on retry without changing the booking or inventory', async () => {
       const first = await cancel(booking.id, owner).expect(200);
       expect(first.body).toMatchObject({
         id: booking.id,
@@ -419,9 +419,8 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
       });
       await expectInventory(20);
 
-      const repeated = await cancel(booking.id, owner).expect(200);
+      await cancel(booking.id, owner).expect(409);
 
-      expect(repeated.body).toEqual(first.body);
       await expect(
         db.booking.findUnique({ where: { id: booking.id } }),
       ).resolves.toMatchObject({
