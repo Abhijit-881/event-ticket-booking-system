@@ -26,10 +26,10 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
 export function AppNavigation() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
-  const toggle = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
 
   function closeMobileMenu() {
-    toggle.current?.querySelector('button')?.focus()
+    toggle.current?.focus()
     setMenuOpen(false)
   }
 
@@ -46,16 +46,16 @@ export function AppNavigation() {
         <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
           <NavigationLinks onNavigate={() => setMenuOpen(false)} />
         </nav>
-        <div ref={toggle} className="md:hidden">
-          <Button
-            type="button"
-            aria-controls={menuId}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          </Button>
-        </div>
+        <Button
+          ref={toggle}
+          type="button"
+          className="md:hidden"
+          aria-controls={menuId}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        </Button>
       </div>
       <nav
         id={menuId}
