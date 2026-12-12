@@ -39,6 +39,7 @@ function renderRoute(path: string) {
     async login() {},
     logout() {},
     async authenticatedRequest<T>(path: string) {
+      if (path === '/api/bookings/me') return [] as T
       if (path !== '/api/events') throw new Error('Unexpected protected API request')
       return emptyEventPage as T
     },

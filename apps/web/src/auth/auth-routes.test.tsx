@@ -14,6 +14,7 @@ vi.mock('../api/api-client', async (importOriginal) => ({
 beforeEach(() => {
   mockedRequest.mockReset()
   mockedRequest.mockImplementation(async (path) => {
+    if (path === '/api/bookings/me') return [] as never
     if (path === '/api/events') return emptyEventPage as never
     if (path === '/api/v1/events/' + detailEvent.id) return detailEvent as never
     throw new Error('Unexpected API request')

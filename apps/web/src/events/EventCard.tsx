@@ -1,13 +1,9 @@
 import { useId } from 'react'
 import { Link } from 'react-router'
 import { StatusBadge } from '../components/StatusBadge'
+import { formatUtcDateTime } from './event-date'
 import { displayEventPrice } from './event-price'
 import type { TicketEvent } from './event-types'
-
-const utcDateTime = new Intl.DateTimeFormat(undefined, {
-  year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-  timeZone: 'UTC', timeZoneName: 'short',
-})
 
 export function EventAvailability({ event, asOf }: { event: TicketEvent; asOf: number }) {
   const started = Date.parse(event.eventDate) <= asOf
@@ -33,7 +29,7 @@ export function EventFacts({ event, showCapacity = false, showTicketInfo = true 
       </div>
       <div className="col-span-2">
         <dt className="text-secondary">Date and time</dt>
-        <dd className="font-medium"><time dateTime={event.eventDate}>{utcDateTime.format(new Date(event.eventDate))}</time></dd>
+        <dd className="font-medium"><time dateTime={event.eventDate}>{formatUtcDateTime(event.eventDate)}</time></dd>
       </div>
       {showTicketInfo && (
         <>

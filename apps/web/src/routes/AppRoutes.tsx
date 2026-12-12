@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { AuthPage } from '../auth/AuthPage'
 import { RequireAuth } from '../auth/RequireAuth'
+import { MyBookingsPage } from '../bookings/MyBookingsPage'
 import { AppNavigation } from '../components/AppNavigation'
 import { EventsPage } from '../events/EventsPage'
 import { EventDetailsPage } from '../events/EventDetailsPage'
@@ -51,7 +52,7 @@ export function AppRoutes() {
         <Route path="/events/:id" element={<EventDetailsPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/events" element={<EventsPage />} />
-          <Route path="/bookings" element={<Page title="My bookings" />} />
+          <Route path="/bookings" element={<MyBookingsPage />} />
         </Route>
         <Route element={<RequireAuth adminOnly />}>
           <Route path="/admin" element={<Page title="Admin dashboard" />} />
