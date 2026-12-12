@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
-import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -90,7 +89,12 @@ async function bootstrap() {
   const target = getTarget();
   const { name, email, password } = await readCredentials();
   const hashedPassword = await hashPassword(password);
-  const db = new PrismaClient({ datasourceUrl: target.url });
+
+  // Prisma reads DEBUG during import and can log the serialized query arguments.
+  process.env.DEBUG = '';
+  process.env.RUST_LOG = 'off';
+  const { Prisma, PrismaClient, Role } = await import('@prisma/client');
+  const db = new PrismaClient({ datasourceUrl: target.url, log: [] });
 
   try {
     await db.$transaction(
