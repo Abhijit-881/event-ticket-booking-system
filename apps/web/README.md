@@ -1,75 +1,57 @@
-# React + TypeScript + Vite
+# Incubyte frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Register or sign in to browse, search, and filter upcoming events. Event details show price and availability. Signed-in users can choose a ticket quantity, receive a booking confirmation, and view or cancel eligible bookings from My Bookings. Administrators can create and edit events, delete eligible events, and add seats from the admin dashboard.
 
-Currently, two official plugins are available:
+## Stack and prerequisites
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The application uses React 19, TypeScript, Vite, React Router, and Tailwind CSS v4. Frontend tests use Vitest and React Testing Library.
 
-## React Compiler
+Use Node.js 24 and pnpm 10.34.5, as pinned in the workspace. The verified environment used Node.js 24.21.0. Run the PowerShell commands below from the repository root. Interactive workflows require a running API and its local PostgreSQL database. The frontend test suite uses mocks and runs independently of the API and database.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Local setup
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item apps/web/.env.example apps/web/.env
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Copy the example only when setting up a new local environment. Set the backend origin in `apps/web/.env` using the following local value.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```dotenv
+VITE_API_BASE_URL=http://localhost:3000
 ```
+
+Use the scheme, hostname, and port. The client supplies complete endpoint paths such as `/api/auth/login` and `/api/v1/events/:id`. Leave `/api` and `/api/v1` out of the origin. Vite exposes this setting to the browser, so use it only for public configuration.
+
+Follow the [backend setup guide](../../docs/backend-setup.md) to configure PostgreSQL and start the API in a separate terminal with `pnpm dev:api`. In the API environment, set `CORS_ALLOWED_ORIGINS=http://localhost:5173` for the default Vite dev server. Allow the exact frontend origin actually in use, including its port, and use the deployed frontend origin in production. The UI sends bearer tokens in the `Authorization` header. `CORS_ALLOW_CREDENTIALS` can stay at its default of `false`.
+
+```powershell
+pnpm dev:web
+```
+
+Open the URL printed by Vite. Use **Create account** to register a regular user. For an administrator account, follow the local admin bootstrap instructions in the backend setup guide.
+
+## Test and verify
+
+```powershell
+pnpm --filter web test --pool=threads
+pnpm --filter web test:watch
+pnpm --filter web lint
+pnpm --filter web exec tsc -b
+```
+
+## Build and preview
+
+Set `VITE_API_BASE_URL` for the intended API before building. Vite embeds the value at build time. Rebuild after changing it.
+
+```powershell
+pnpm --filter web build
+pnpm --filter web preview
+```
+
+The build writes to `apps/web/dist`. For local API calls from the preview, add the exact preview origin printed by Vite to the backend allowlist, typically `http://localhost:4173`. A deployment host must serve `index.html` for frontend routes such as `/bookings` so direct links and refreshes reach React Router.
+
+## Documentation
+
+- [Frontend architecture, routes, and workflows](../../docs/frontend-architecture.md)
+- [Backend API reference](../../docs/backend-api.md)
