@@ -318,4 +318,129 @@ describe('Event date and time', () => {
       },
     );
   });
+
+  describe('explicit timezone requirement', () => {
+    const withoutTimezone = '2090-02-20T15:00:00';
+    const withoutTimezoneWithMilliseconds = '2090-02-20T15:00:00.123';
+
+    it('rejects a timezone-less POST without creating an event', async () => {
+      const fields = payload(withoutTimezone);
+      const response = await create(fields);
+      const persisted = await db.event.count({
+        where: { eventCode: fields.eventCode },
+      });
+      expect({ status: response.status, persisted }).toEqual({
+        status: 400,
+        persisted: 0,
+      });
+    });
+
+    it('rejects a timezone-less PUT without changing the event', async () => {
+      const original = await fixture();
+      const response = await update(
+        'put',
+        original.id,
+        payload(withoutTimezoneWithMilliseconds),
+      );
+      const persisted = await db.event.findUniqueOrThrow({
+        where: { id: original.id },
+      });
+      expect({ status: response.status, persisted }).toEqual({
+        status: 400,
+        persisted: original,
+      });
+    });
+
+    it('allows PATCH omission and rejects a timezone-less PATCH without changing the event', async () => {
+      const original = await fixture();
+      await update('patch', original.id, { name: 'Omission allowed' }).expect(
+        200,
+      );
+      const before = await db.event.findUniqueOrThrow({
+        where: { id: original.id },
+      });
+      expect(before).toMatchObject({
+        name: 'Omission allowed',
+        eventDate: original.eventDate,
+      });
+
+      const response = await update('patch', original.id, {
+        name: 'This name must not be written',
+        eventDate: withoutTimezone,
+      });
+      const persisted = await db.event.findUniqueOrThrow({
+        where: { id: original.id },
+      });
+      expect({ status: response.status, persisted }).toEqual({
+        status: 400,
+        persisted: before,
+      });
+    });
+
+    it.each(['startDate', 'endDate'] as const)(
+      'rejects a timezone-less full timestamp in %s',
+      async (bound) => {
+        const response = await request(httpServer)
+          .get('/api/events/search')
+          .auth(token(), { type: 'bearer' })
+          .query({ name: tag, [bound]: withoutTimezoneWithMilliseconds });
+        expect(response.status).toBe(400);
+      },
+    );
+
+    it('finds the same instant with hour-only positive and negative offsets', async () => {
+      const fields = { ...payload(hourOnlyOffset), category: randomUUID() };
+      const created = await create(fields).expect(201);
+      const { id } = created.body as { id: string };
+      const negativeOffset = '2090-02-20T06:00:00.123-04';
+      const negativeFullOffset = '2090-02-20T06:00:00.123-04:00';
+      await update('patch', id, { eventDate: negativeOffset }).expect(200);
+      await update('put', id, {
+        ...fields,
+        eventDate: negativeFullOffset,
+      }).expect(200);
+      await expectPersistedDate(id, utc);
+      const response = await search(
+        negativeOffset,
+        hourOnlyOffset,
+        fields.category,
+      );
+      expect(response.body).toMatchObject({
+        data: [expect.objectContaining({ id, eventDate: utc })],
+        meta: { total: 1 },
+      });
+    });
+
+    it('keeps both UTC day boundaries inclusive for date-only search', async () => {
+      const date = '2090-02-20';
+      const category = randomUUID();
+      const rows = [];
+      for (const value of [
+        '2090-02-19T23:59:59.999Z',
+        '2090-02-20T00:00:00.000Z',
+        '2090-02-20T23:59:59.999Z',
+        '2090-02-21T00:00:00.000Z',
+      ]) {
+        rows.push(
+          await db.event.create({
+            data: { ...payload(value), category, eventDate: new Date(value) },
+          }),
+        );
+      }
+      const response = await search(date, date, category);
+      expect(response.body).toMatchObject({
+        data: [
+          expect.objectContaining({
+            id: rows[1].id,
+            eventDate: rows[1].eventDate.toISOString(),
+          }),
+          expect.objectContaining({
+            id: rows[2].id,
+            eventDate: rows[2].eventDate.toISOString(),
+          }),
+        ],
+        meta: { total: 2 },
+      });
+    });
+  });
 });
