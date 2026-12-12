@@ -18,6 +18,32 @@ Full-stack event ticket booking assessment.
 6. Start the API with `pnpm dev:api`.
 7. Start the frontend with `pnpm dev:web`.
 
+### Create the first local administrator
+
+Use this procedure only for local development. Do not run it in production.
+
+1. Configure `apps/api/.env` from `apps/api/.env.example`. Set `DATABASE_URL` to the local `event_ticket_booking` database on port `5433` using the `public` schema. Set `JWT_SECRET` for login.
+2. Apply the existing migrations from the repository root with `pnpm --filter api exec prisma migrate deploy`.
+3. In PowerShell 7, read the password with a hidden prompt and pipe the JSON directly into the command. Replace the example name and email with your own values.
+
+   ```powershell
+   $adminEmail = 'admin@example.invalid'
+   $adminPassword = Read-Host 'New administrator password' -AsSecureString
+   try {
+     @{
+       name = 'Local Administrator'
+       email = $adminEmail
+       password = [System.Net.NetworkCredential]::new('', $adminPassword).Password
+     } | ConvertTo-Json -Compress | pnpm --filter api bootstrap:admin --confirm
+   } finally {
+     $adminPassword.Dispose()
+   }
+   ```
+
+   Keep the password out of command arguments, shell history, and files. If an administrator already exists or the email is occupied, the command exits with an error and leaves the accounts intact.
+
+4. Start the API with `pnpm dev:api`. Send the same email and password as JSON to `POST /api/auth/login` (or `POST /api/v1/auth/login`). Confirm the response reports role `ADMIN`.
+
 ## Tests
 - `pnpm test`
 - `pnpm test:watch`
