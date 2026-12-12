@@ -522,3 +522,47 @@ describe('purchase flow links to actual history', () => {
     expect(cancel).not.toHaveBeenCalled()
   })
 })
+
+describe('cancellation reconciliation regressions', () => {
+  it('keeps an uncertain cancellation blocked until a history refresh succeeds', async () => {
+    cancel.mockRejectedValueOnce(new TypeError(diagnostic))
+    const { user } = await renderDashboard()
+    await user.click(await askToCancel(user))
+
+    await screen.findByText(/could not confirm cancellation/i)
+    expect(cancelButton()).toBeDisabled()
+    const refresh = main().getByRole('button', { name: 'Refresh history' })
+
+    history.mockRejectedValueOnce(new TypeError(diagnostic))
+    await user.click(refresh)
+    expect(await main().findByText('Could not refresh bookings.')).toBeVisible()
+    expect(cancelButton()).toBeDisabled()
+    expect(writes()).toHaveLength(1)
+
+    await user.click(refresh)
+    await waitFor(() => expect(cancelButton()).toBeEnabled())
+    expect(card().getByText('Confirmed', { exact: true })).toBeVisible()
+    expect(history).toHaveBeenCalledTimes(3)
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('keeps a confirmed cancellation after a stale history read in the same dashboard', async () => {
+    cancel.mockResolvedValueOnce(Response.json(mutationResponse('CANCELLED')))
+    const { user } = await renderDashboard()
+    await user.click(await askToCancel(user))
+    expect(await card().findByText('Cancelled', { exact: true })).toBeVisible()
+
+    const refresh = pending<Response>()
+    history.mockReturnValueOnce(refresh.promise)
+    await user.click(main().getByRole('button', { name: 'Refresh history' }))
+    expect(await main().findByText(/loading bookings/i)).toBeVisible()
+    await act(async () => refresh.resolve(Response.json([record, older])))
+    await waitFor(() => expect(main().queryByText(/loading bookings/i)).not.toBeInTheDocument())
+
+    expect(card().getByText('Cancelled', { exact: true })).toBeVisible()
+    expect(card().queryByRole('button', { name: /cancel booking/i })).not.toBeInTheDocument()
+    expect(card(older).getByText(older.bookingCode, { exact: false })).toBeVisible()
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(writes()).toHaveLength(1)
+  })
+})
