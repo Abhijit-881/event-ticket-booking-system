@@ -316,6 +316,51 @@ describe('POST /api/v1/bookings/:id/cancel', () => {
     await expectInventory(17);
   });
 
+  describe('duplicate cancellation response', () => {
+    it('returns 409 on an owner retry and preserves the first cancellation', async () => {
+      const where = { id: eventId };
+      const before = await db.event.findUniqueOrThrow({ where });
+      await expectInventory(18);
+
+      const first = await cancel(booking.id, owner).expect(200);
+      expect(first.body).toMatchObject({
+        id: booking.id,
+        status: BookingStatus.CANCELLED,
+      });
+      const afterFirst = await db.event.findUniqueOrThrow({ where });
+      expect(afterFirst).toMatchObject({
+        availableSeats: before.availableSeats + booking.quantity,
+        totalSeats: before.totalSeats,
+      });
+
+      const repeated = await cancel(booking.id, owner);
+
+      await expect(
+        db.booking.findUniqueOrThrow({ where: { id: booking.id } }),
+      ).resolves.toMatchObject({ status: BookingStatus.CANCELLED });
+      await expect(db.event.findUniqueOrThrow({ where })).resolves.toEqual(
+        afterFirst,
+      );
+      await expectInventory(20);
+      expect(repeated.status).toBe(409);
+    });
+
+    it('returns the same 404 for another buyer retrying a cancelled or missing booking', async () => {
+      await cancel(booking.id, owner).expect(200);
+      const cancelled = await db.booking.findUniqueOrThrow({
+        where: { id: booking.id },
+      });
+
+      await cancel(booking.id, other).expect(404, notFound);
+      await cancel(randomUUID(), other).expect(404, notFound);
+
+      await expect(
+        db.booking.findUniqueOrThrow({ where: { id: booking.id } }),
+      ).resolves.toEqual(cancelled);
+      await expectInventory(20);
+    });
+  });
+
   describe('Step 5 cancellation rules', () => {
     it.each([
       {
