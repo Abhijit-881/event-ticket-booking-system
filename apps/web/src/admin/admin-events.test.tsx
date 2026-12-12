@@ -298,6 +298,17 @@ describe('create and edit event', () => {
     expect(await main().findByText(/event (?:was )?(?:successfully )?created/i)).toBeVisible()
   })
 
+  it('accepts the maximum supported ticket price and event capacity', async () => {
+    mutate.mockResolvedValueOnce(Response.json(event, { status: 201 }))
+    await renderAdmin('/admin/events/new')
+    fill({ ...values, ticketPrice: '9999999999.99', totalSeats: '2147483647' })
+    await submitForm()
+
+    expectMutation('POST', '/api/events')
+    expect(await body()).toMatchObject({ ticketPrice: 9_999_999_999.99, totalSeats: 2_147_483_647 })
+    expect(await main().findByText('Event created.')).toBeVisible()
+  })
+
   it.each([
     [400, /invalid|check|correct|review/i],
     [403, /permission|forbidden|not allowed/i],
@@ -351,6 +362,20 @@ describe('create and edit event', () => {
     })
     await waitFor(() => expect(currentPath()).toHaveTextContent(/^\/admin$/))
     expect(await main().findByText(/event (?:was )?(?:successfully )?updated/i)).toBeVisible()
+  })
+
+  it('preserves milliseconds and the instant of an offset timestamp when editing other fields', async () => {
+    const eventDate = '2090-05-02T19:30:00.123+05:30'
+    details.mockResolvedValueOnce(Response.json({ ...event, eventDate }))
+    mutate.mockResolvedValueOnce(Response.json(event))
+    await renderAdmin(editRoute)
+    await waitFor(() => expect(field('name')).toHaveDisplayValue(event.name))
+    fill({ name: 'Updated concert' })
+    await submitForm()
+
+    expectMutation('PUT', eventApi)
+    expectInstant((await body()).eventDate, '2090-05-02T14:00:00.123Z')
+    expect(await main().findByText('Event updated.')).toBeVisible()
   })
 
   it.each([
@@ -464,6 +489,21 @@ describe('delete event', () => {
     expect(mutate).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a successful deletion visible when the follow-up listing fails', async () => {
+    events.mockResolvedValueOnce(page([event, other]))
+      .mockResolvedValueOnce(Response.json({ message: diagnostic }, { status: 500 }))
+    mutate.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const { user } = await renderAdmin()
+    await openAction(user, deleteName)
+    await user.click(deleteConfirm())
+
+    expect(await main().findByRole('alert')).toHaveTextContent('Could not load events.')
+    expect(main().getByRole('status')).toHaveTextContent('Event deleted.')
+    expect(main().queryByRole('article', { name: event.name })).toBeNull()
+    expect(main().getByRole('article', { name: other.name })).toBeVisible()
+    expect(mutate).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     [409, /booking records|existing bookings|referenced.*bookings/i],
     [404, /event.*(?:not found|unavailable|no longer)/i],
@@ -547,6 +587,27 @@ describe('add seats', () => {
     await waitFor(() => expect(action(seatsName)).toBeEnabled())
     expect(mutate).toHaveBeenCalledTimes(1)
     expect(events).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps seat addition blocked through a failed refresh and uses the next successful inventory', async () => {
+    mutate.mockRejectedValueOnce(new TypeError(diagnostic))
+    events.mockResolvedValueOnce(page())
+      .mockResolvedValueOnce(Response.json({ message: diagnostic }, { status: 500 }))
+      .mockResolvedValueOnce(page([{ ...event, totalSeats: 20, availableSeats: 17 }]))
+    const { user } = await renderAdmin()
+    await fillSeats(await openSeats(user), '10')
+    await waitFor(() => expect(action(seatsName)).toBeDisabled())
+    const refresh = main().getByRole('button', { name: 'Refresh events' })
+    await user.click(refresh)
+
+    expect(await main().findByText('Could not load events.')).toBeVisible()
+    expect(card().getByText('Available seats: 7')).toBeVisible()
+    expect(action(seatsName)).toBeDisabled()
+    await user.click(refresh)
+    await waitFor(() => expect(action(seatsName)).toBeEnabled())
+    expect(card().getByText('Available seats: 17')).toBeVisible()
+    expect(mutate).toHaveBeenCalledTimes(1)
+    expect(events).toHaveBeenCalledTimes(3)
   })
 })
 
