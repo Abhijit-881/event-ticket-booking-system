@@ -1,33 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { isISO8601 } from 'class-validator';
 import type { SearchEventsQueryDto } from './dto/search-events-query.dto';
+import { parseEventDate } from './event-date';
 
 function parseDate(value: string | undefined, field: 'startDate' | 'endDate') {
   if (value === undefined) return undefined;
-  const invalidDateMessage = `${field} must be a valid ISO 8601 date`;
-  if (
-    value.trim() !== value ||
-    !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value) ||
-    !isISO8601(value, { strict: true, strictSeparator: true })
-  ) {
-    throw new BadRequestException(invalidDateMessage);
+  const timestamp = parseEventDate(value);
+  if (Number.isNaN(timestamp)) {
+    throw new BadRequestException(`${field} must be a valid ISO 8601 date`);
   }
 
-  let dateTime = value;
-  if (value.length === 10) {
-    dateTime += field === 'endDate' ? 'T23:59:59.999Z' : 'T00:00:00.000Z';
-  } else if (/[+-]\d{2}$/.test(value)) {
-    dateTime += ':00';
-  } else if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
-    dateTime += 'Z';
-  }
-
-  const date = new Date(dateTime);
-  if (Number.isNaN(date.getTime())) {
-    throw new BadRequestException(invalidDateMessage);
-  }
-  return date;
+  // A date-only value parses as UTC midnight. Include the entire final day.
+  const endOfDay = field === 'endDate' && value.length === 10;
+  return new Date(endOfDay ? timestamp + 86_399_999 : timestamp);
 }
 
 function parsePrice(value: string | undefined, field: 'minPrice' | 'maxPrice') {
