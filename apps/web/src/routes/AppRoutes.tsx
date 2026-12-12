@@ -3,6 +3,8 @@ import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-rou
 import { AuthPage } from '../auth/AuthPage'
 import { RequireAuth } from '../auth/RequireAuth'
 import { AppNavigation } from '../components/AppNavigation'
+import { EventsPage } from '../events/EventsPage'
+import { EventDetailsPage } from '../events/EventDetailsPage'
 import { AppLayout } from '../layouts/AppLayout'
 
 function Page({ title, children }: { title: string; children?: ReactNode }) {
@@ -46,9 +48,9 @@ export function AppRoutes() {
         <Route path="/" element={<Navigate to="/events" replace />} />
         <Route path="/login" element={<AuthPage />} />
         <Route path="/register" element={<AuthPage registering />} />
-        <Route path="/events/:id" element={<EventPage title="Event details" />} />
+        <Route path="/events/:id" element={<EventDetailsPage />} />
         <Route element={<RequireAuth />}>
-          <Route path="/events" element={<Page title="Events" />} />
+          <Route path="/events" element={<EventsPage />} />
           <Route path="/bookings" element={<Page title="My bookings" />} />
         </Route>
         <Route element={<RequireAuth adminOnly />}>

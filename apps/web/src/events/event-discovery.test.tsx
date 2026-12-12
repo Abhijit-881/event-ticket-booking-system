@@ -73,13 +73,15 @@ function SessionFixture({ path }: { path: string }) {
 
 async function renderDiscovery(path = '/events', signedIn = true) {
   const user = userEvent.setup()
-  const view = render(
+  const view = await act(async () => render(
     <AuthProvider>
       {signedIn ? <SessionFixture path={path} />
         : <MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter>}
     </AuthProvider>,
-  )
-  if (signedIn) await user.click(screen.getByRole('button', { name: 'Start test session' }))
+  ))
+  if (signedIn) {
+    await act(async () => user.click(screen.getByRole('button', { name: 'Start test session' })))
+  }
   return { user, ...view }
 }
 

@@ -1,9 +1,25 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthSession } from '../auth/auth-context'
+import { request } from '../api/api-client'
+import { emptyEventPage, eventFixture } from '../events/event-test-fixtures'
 import { AppRoutes } from './AppRoutes'
+
+vi.mock('../api/api-client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/api-client')>(),
+  request: vi.fn(),
+}))
+
+beforeEach(() => {
+  vi.mocked(request).mockReset()
+  vi.mocked(request).mockImplementation(async (path) => {
+    const prefix = '/api/v1/events/'
+    if (path.startsWith(prefix)) return eventFixture(path.slice(prefix.length)) as never
+    throw new Error('Unexpected public API request')
+  })
+})
 
 function LocationProbe() {
   const { pathname } = useLocation()
@@ -22,7 +38,10 @@ function renderRoute(path: string) {
     accessToken: 'synthetic-routing-token',
     async login() {},
     logout() {},
-    async authenticatedRequest() { throw new Error('Unexpected API request') },
+    async authenticatedRequest<T>(path: string) {
+      if (path !== '/api/events') throw new Error('Unexpected protected API request')
+      return emptyEventPage as T
+    },
   }
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -61,20 +80,20 @@ describe('Application routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: heading })).toBeVisible()
   })
 
-  it.each([
-    ['/events/:id', 'Event details'],
-    ['/admin/events/:id/edit', 'Edit event'],
-  ])('renders the dynamic event ID for %s', (route, heading) => {
+  it.each(['/events/:id', '/admin/events/:id/edit'])('renders the dynamic event ID for %s', async (route) => {
     for (const id of [
       'a98c2e9c-b85c-4b64-bd97-c08f435edcde',
       '853d6c63-b340-4405-b66e-a7a7daf06fe1',
     ]) {
       const { unmount } = renderRoute(route.replace(':id', id))
-
-      expect(screen.getByRole('heading', { level: 1, name: heading })).toBeVisible()
-      expect(
-        within(screen.getByRole('main')).getByText(id, { exact: false }),
-      ).toBeVisible()
+      const main = within(screen.getByRole('main'))
+      if (route === '/events/:id') {
+        expect(await main.findByRole('heading', { level: 1, name: eventFixture(id).name })).toBeVisible()
+        expect(request).toHaveBeenLastCalledWith('/api/v1/events/' + id, expect.any(Object))
+      } else {
+        expect(main.getByRole('heading', { level: 1, name: 'Edit event' })).toBeVisible()
+        expect(main.getByText(id, { exact: false })).toBeVisible()
+      }
       unmount()
     }
   })

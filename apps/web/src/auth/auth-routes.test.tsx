@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserEvent } from '@testing-library/user-event'
 import { ApiError } from '../api/api-client'
+import { emptyEventPage, eventFixture } from '../events/event-test-fixtures'
 import { useAuth } from './auth-context'
 import { accessToken, credentials, mockedRequest, pending, profile, readSession, renderAuth } from './auth-test-helpers'
 
@@ -12,9 +13,14 @@ vi.mock('../api/api-client', async (importOriginal) => ({
 
 beforeEach(() => {
   mockedRequest.mockReset()
-  mockedRequest.mockRejectedValue(new Error('Unexpected API request'))
+  mockedRequest.mockImplementation(async (path) => {
+    if (path === '/api/events') return emptyEventPage as never
+    if (path === '/api/v1/events/' + detailEvent.id) return detailEvent as never
+    throw new Error('Unexpected API request')
+  })
 })
 
+const detailEvent = eventFixture('a98c2e9c-b85c-4b64-bd97-c08f435edcde')
 const loginResult = { ...profile, accessToken }
 const field = (name: string) => screen.getByLabelText(name, { exact: false })
 const path = () => screen.getByLabelText('Current path')
@@ -216,10 +222,13 @@ describe('route access and navigation', () => {
 
   it.each([
     ['/login', 'Log in'], ['/register', 'Create account'], ['/unauthorized', 'Access denied'],
-    ['/unknown-page', 'Page not found'], ['/events/example-id', 'Event details'],
-  ])('allows anonymous access to %s', (route, title) => {
+    ['/unknown-page', 'Page not found'], ['/events/' + detailEvent.id, detailEvent.name],
+  ])('allows anonymous access to %s', async (route, title) => {
     renderAuth(route)
-    expect(heading(title)).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeVisible()
+    if (route.startsWith('/events/')) {
+      expect(mockedRequest).toHaveBeenCalledWith('/api/v1/events/' + detailEvent.id, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    }
   })
 
   const nav = () => within(screen.getByRole('navigation', { name: 'Primary navigation' }))

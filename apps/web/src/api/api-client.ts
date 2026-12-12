@@ -75,7 +75,7 @@ function publicMessages(payload: unknown): string[] {
 }
 
 function aborted(error: unknown, signal?: AbortSignal): boolean {
-  return signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')
+  return signal?.aborted === true || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError')
 }
 
 export async function request<T = unknown>(

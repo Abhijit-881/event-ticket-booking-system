@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { request } from '../api/api-client'
+import { emptyEventPage } from '../events/event-test-fixtures'
 import { AppRoutes } from '../routes/AppRoutes'
 import { AuthContext, useAuth, type AuthSession, type AuthUser } from './auth-context'
 
@@ -41,7 +42,10 @@ export function renderAuth(path: string, options: { from?: string; role?: AuthUs
     accessToken,
     login: vi.fn(),
     logout: vi.fn(),
-    authenticatedRequest: vi.fn(),
+    async authenticatedRequest<T>(path: string) {
+      if (path !== '/api/events') throw new Error('Unexpected protected API request')
+      return emptyEventPage as T
+    },
   } : null
 
   return {
