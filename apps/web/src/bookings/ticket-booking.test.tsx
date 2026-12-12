@@ -398,3 +398,50 @@ describe('booking failure and stale response handling', () => {
     expect(bookingPosts()).toHaveLength(1)
   })
 })
+
+describe('booking boundary regressions', () => {
+  it('preserves every cent at the maximum supported ticket price and quantity', async () => {
+    const limit = 2_147_483_647
+    const { user } = await renderBooking({
+      record: { ...event, ticketPrice: '9999999999.99', totalSeats: limit, availableSeats: limit },
+    })
+
+    await select(String(limit), user)
+
+    expect(main().getByText(/estimated total:\s*21474836469978525163\.53/i)).toBeVisible()
+    expect(bookButton()).toBeEnabled()
+    expect(bookingPosts()).toHaveLength(0)
+  })
+
+  it('blocks another submission from the same form after an uncertain outcome', async () => {
+    mutate.mockRejectedValueOnce(new TypeError(diagnostics))
+    await renderBooking()
+    await act(async () => fireEvent.click(bookButton()))
+
+    expect(main().getByRole('alert')).toHaveTextContent(/check my bookings/i)
+    expect(bookButton()).toBeDisabled()
+    const form = quantity().closest('form')
+    if (!form) throw new Error('Expected a booking form')
+    await act(async () => fireEvent.submit(form))
+    expect(bookingPosts()).toHaveLength(1)
+  })
+
+  it('retries a failed inventory read without resubmitting the confirmed booking', async () => {
+    mutate.mockResolvedValueOnce(Response.json(booking, { status: 201 }))
+    const { user } = await renderBooking()
+    details.mockRejectedValueOnce(new TypeError(diagnostics))
+      .mockResolvedValueOnce(Response.json({ ...event, availableSeats: 5 }))
+    await select('2', user)
+    await act(async () => fireEvent.click(bookButton()))
+
+    const retry = await main().findByRole('button', { name: /refresh availability/i })
+    expect(bookButton()).toBeDisabled()
+    await user.click(retry)
+    await waitFor(() => expect(main().getAllByText(/5 seats available/i).length).toBeGreaterThan(0))
+
+    confirm()
+    expect(bookButton()).toBeEnabled()
+    expect(fetchesForEvent()).toHaveLength(3)
+    expect(bookingPosts()).toHaveLength(1)
+  })
+})
