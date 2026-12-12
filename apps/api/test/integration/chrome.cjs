@@ -1,0 +1,127 @@
+const { spawn } = require('node:child_process')
+const { mkdtemp, readFile, rm } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { setTimeout: delay } = require('node:timers/promises')
+
+class BrowserTestError extends Error {}
+
+async function openBrowser() {
+  const profile = await mkdtemp(join(tmpdir(), 'incubyte-auth-integration-'))
+  const chrome = spawn(process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
+    '--headless=new', '--no-first-run', '--disable-background-networking',
+    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
+  ], { stdio: 'ignore', windowsHide: true })
+  const exit = new Promise(resolve => {
+    chrome.once('error', resolve)
+    chrome.once('close', resolve)
+  })
+  const messages = []
+  const network = []
+  let socket
+
+  async function close() {
+    socket?.close()
+    chrome.kill()
+    await Promise.race([exit, delay(2000)])
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+
+  try {
+    let port
+    for (let attempt = 0; attempt < 80 && !port; attempt++) {
+      port = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').then(value => value.split('\n')[0], () => undefined)
+      if (!port) await delay(100)
+    }
+    if (!/^\d+$/.test(port ?? '')) throw Error('Chrome DevTools did not start')
+    const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
+    socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl)
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true })
+      socket.addEventListener('error', () => reject(Error('Chrome DevTools websocket failed')), { once: true })
+    })
+    let nextId = 0
+    const pending = new Map()
+    const seen = new Map()
+    socket.addEventListener('message', ({ data }) => {
+      const { id, method, params, result, error } = JSON.parse(data)
+      if (pending.has(id)) {
+        const settle = pending.get(id)
+        pending.delete(id)
+        settle(error ? new Error('Chrome DevTools command failed') : null, result)
+      } else if (method === 'Runtime.consoleAPICalled' || method === 'Runtime.exceptionThrown' || method === 'Log.entryAdded') {
+        messages.push({ method, params })
+      } else if (method === 'Network.requestWillBeSent' && params.request.url.startsWith('http://localhost:3000/')) {
+        const { url, method: verb, headers } = params.request
+        const bearer = Object.entries(headers).some(([key, value]) => key.toLowerCase() === 'authorization' && /^Bearer \S+$/.test(value))
+        const record = { id: params.requestId, url, verb, bearer }
+        network.push(record)
+        seen.set(record.id, record)
+      } else if (method === 'Network.responseReceived' && seen.has(params.requestId)) {
+        seen.get(params.requestId).status = params.response.status
+      } else if (method === 'Network.loadingFinished' && seen.has(params.requestId)) {
+        seen.get(params.requestId).finished = true
+      } else if (method === 'Network.loadingFailed' && seen.has(params.requestId)) {
+        seen.get(params.requestId).failed = true
+      }
+    })
+
+    function send(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = ++nextId
+        const timer = setTimeout(() => {
+          pending.delete(id)
+          reject(Error('Chrome DevTools command timed out'))
+        }, 5000)
+        pending.set(id, (error, value) => {
+          clearTimeout(timer)
+          if (error) reject(error)
+          else resolve(value)
+        })
+        socket.send(JSON.stringify({ id, method, params }))
+      })
+    }
+
+    async function evaluate(expression) {
+      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+      if (result.exceptionDetails) throw Error('Browser expression failed')
+      return result.result.value
+    }
+
+    async function until(check, label) {
+      for (let attempt = 0; attempt < 200; attempt++) {
+        if (await check().catch(() => false)) return
+        await delay(50)
+      }
+      throw new BrowserTestError(label)
+    }
+
+    await send('Page.enable')
+    await send('Runtime.enable')
+    await send('Network.enable')
+    await send('Log.enable')
+    return {
+      close, messages, network, evaluate, until,
+      async open(path, heading, state) {
+        await evaluate('window.integrationOldDocument = true')
+        await send('Page.navigate', { url: 'http://localhost:5173' + path })
+        const ready = '!window.integrationOldDocument && document.querySelector("main h1")?.textContent === ' + JSON.stringify(heading)
+        await until(() => evaluate(ready), 'Expected page heading did not render: ' + heading)
+        if (state) {
+          await evaluate('history.replaceState({...history.state,usr:' + JSON.stringify(state) + '}, ""); window.integrationOldDocument = true')
+          await send('Page.reload')
+          await until(() => evaluate(ready), 'Expected page heading did not render after reload')
+        }
+      },
+      async body(record) {
+        const result = await send('Network.getResponseBody', { requestId: record.id })
+        return JSON.parse(result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body)
+      },
+    }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+module.exports = { openBrowser, BrowserTestError }
