@@ -93,7 +93,8 @@ describe('Application routes', () => {
         expect(request).toHaveBeenLastCalledWith('/api/v1/events/' + id, expect.any(Object))
       } else {
         expect(main.getByRole('heading', { level: 1, name: 'Edit event' })).toBeVisible()
-        expect(main.getByText(id, { exact: false })).toBeVisible()
+        expect(await main.findByLabelText('Event name')).toHaveDisplayValue(eventFixture(id).name)
+        expect(request).toHaveBeenLastCalledWith('/api/v1/events/' + id, expect.any(Object))
       }
       unmount()
     }

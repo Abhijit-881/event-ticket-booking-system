@@ -17,6 +17,7 @@ beforeEach(() => {
     if (path === '/api/bookings/me') return [] as never
     if (path === '/api/events') return emptyEventPage as never
     if (path === '/api/v1/events/' + detailEvent.id) return detailEvent as never
+    if (path === '/api/v1/events/example-id') return eventFixture('example-id') as never
     throw new Error('Unexpected API request')
   })
 })

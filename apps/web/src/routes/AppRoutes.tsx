@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { AdminDashboard } from '../admin/AdminDashboard'
+import { EventEditor } from '../admin/EventEditor'
 import { AuthPage } from '../auth/AuthPage'
 import { RequireAuth } from '../auth/RequireAuth'
 import { MyBookingsPage } from '../bookings/MyBookingsPage'
@@ -14,16 +16,6 @@ function Page({ title, children }: { title: string; children?: ReactNode }) {
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
       {children}
     </section>
-  )
-}
-
-function EventPage({ title }: { title: string }) {
-  const { id } = useParams()
-
-  return (
-    <Page title={title}>
-      <p className="break-all text-sm text-secondary">Event ID: {id}</p>
-    </Page>
   )
 }
 
@@ -55,9 +47,9 @@ export function AppRoutes() {
           <Route path="/bookings" element={<MyBookingsPage />} />
         </Route>
         <Route element={<RequireAuth adminOnly />}>
-          <Route path="/admin" element={<Page title="Admin dashboard" />} />
-          <Route path="/admin/events/new" element={<Page title="Create event" />} />
-          <Route path="/admin/events/:id/edit" element={<EventPage title="Edit event" />} />
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/events/new" element={<EventEditor />} />
+          <Route path="/admin/events/:id/edit" element={<EventEditor />} />
         </Route>
         <Route path="/unauthorized" element={<Page title="Access denied" />} />
         <Route path="*" element={<NotFoundPage />} />
