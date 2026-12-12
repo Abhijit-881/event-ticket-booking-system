@@ -1,26 +1,45 @@
 import { useId, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
+import { useAuth } from '../auth/auth-context'
 import { Button } from './Button'
 
-const links = [
-  { to: '/events', label: 'Events' },
-  { to: '/bookings', label: 'My bookings' },
+const guestLinks = [
   { to: '/login', label: 'Log in' },
   { to: '/register', label: 'Create account' },
 ]
+const memberLinks = [
+  { to: '/events', label: 'Events' },
+  { to: '/bookings', label: 'My bookings' },
+]
+const adminLinks = [...memberLinks, { to: '/admin', label: 'Admin' }]
 
-function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
-  return links.map(({ to, label }) => (
-    <NavLink
-      key={to}
-      to={to}
-      end
-      onClick={onNavigate}
-      className="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
-    >
-      {label}
-    </NavLink>
-  ))
+function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
+  const { user, isAuthenticated, logout } = useAuth()
+  const links = isAuthenticated ? (user?.role === 'ADMIN' ? adminLinks : memberLinks) : guestLinks
+
+  return (
+    <>
+      {links.map(({ to, label }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end
+          onClick={onNavigate}
+          className="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+        >
+          {label}
+        </NavLink>
+      ))}
+      {isAuthenticated && (
+        <Button type="button" onClick={() => {
+          onNavigate()
+          logout()
+        }}>
+          Log out
+        </Button>
+      )}
+    </>
+  )
 }
 
 export function AppNavigation() {

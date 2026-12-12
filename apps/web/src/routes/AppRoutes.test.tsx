@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { AuthContext, type AuthSession } from '../auth/auth-context'
 import { AppRoutes } from './AppRoutes'
 
 function LocationProbe() {
@@ -10,9 +11,24 @@ function LocationProbe() {
 }
 
 function renderRoute(path: string) {
+  const session: AuthSession = {
+    user: {
+      id: '4501cf58-2e68-4031-a606-0a5b0d1c3363',
+      name: 'Routing test user',
+      email: 'routing@example.invalid',
+      role: path.startsWith('/admin') ? 'ADMIN' : 'USER',
+      createdAt: '2030-04-01T12:00:00.000Z',
+    },
+    accessToken: 'synthetic-routing-token',
+    async login() {},
+    logout() {},
+    async authenticatedRequest() { throw new Error('Unexpected API request') },
+  }
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
+      <AuthContext.Provider value={session}>
+        <AppRoutes />
+      </AuthContext.Provider>
       <LocationProbe />
     </MemoryRouter>,
   )

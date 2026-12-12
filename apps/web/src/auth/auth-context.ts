@@ -14,21 +14,15 @@ export type LoginCredentials = { email: string; password: string }
 export type AuthSession = {
   user: AuthUser | null
   accessToken: string | null
-  login: (credentials: LoginCredentials) => Promise<void>
+  login: (credentials: LoginCredentials, signal?: AbortSignal) => Promise<void>
   logout: () => void
   authenticatedRequest: <T = unknown>(path: string, options?: ApiRequestOptions) => Promise<T>
 }
 
-export const placeholder: AuthSession = {
-  user: null,
-  accessToken: null,
-  async login() {},
-  logout() {},
-  async authenticatedRequest() { throw new Error('Authenticated requests are not implemented') },
-}
-
-export const AuthContext = createContext<AuthSession>(placeholder)
+export const AuthContext = createContext<AuthSession | null>(null)
 
 export function useAuth() {
-  return useContext(AuthContext)
+  const session = useContext(AuthContext)
+  if (!session) throw new Error('useAuth requires AuthProvider')
+  return { ...session, isAuthenticated: Boolean(session.user && session.accessToken) }
 }

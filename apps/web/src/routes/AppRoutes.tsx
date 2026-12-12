@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
+import { AuthPage } from '../auth/AuthPage'
+import { RequireAuth } from '../auth/RequireAuth'
 import { AppNavigation } from '../components/AppNavigation'
 import { AppLayout } from '../layouts/AppLayout'
 
@@ -42,14 +44,18 @@ export function AppRoutes() {
     <AppLayout header={<AppNavigation />}>
       <Routes key={pathname}>
         <Route path="/" element={<Navigate to="/events" replace />} />
-        <Route path="/events" element={<Page title="Events" />} />
-        <Route path="/login" element={<Page title="Log in" />} />
-        <Route path="/register" element={<Page title="Create account" />} />
+        <Route path="/login" element={<AuthPage />} />
+        <Route path="/register" element={<AuthPage registering />} />
         <Route path="/events/:id" element={<EventPage title="Event details" />} />
-        <Route path="/bookings" element={<Page title="My bookings" />} />
-        <Route path="/admin" element={<Page title="Admin dashboard" />} />
-        <Route path="/admin/events/new" element={<Page title="Create event" />} />
-        <Route path="/admin/events/:id/edit" element={<EventPage title="Edit event" />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/events" element={<Page title="Events" />} />
+          <Route path="/bookings" element={<Page title="My bookings" />} />
+        </Route>
+        <Route element={<RequireAuth adminOnly />}>
+          <Route path="/admin" element={<Page title="Admin dashboard" />} />
+          <Route path="/admin/events/new" element={<Page title="Create event" />} />
+          <Route path="/admin/events/:id/edit" element={<EventPage title="Edit event" />} />
+        </Route>
         <Route path="/unauthorized" element={<Page title="Access denied" />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
