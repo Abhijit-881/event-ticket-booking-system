@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../api/api-client'
 
+type Ready<T> = { status: 'ready'; data: T; loadedAt: number }
+
 type EventResult<T> =
-  | { status: 'ready'; data: T; loadedAt: number }
+  | Ready<T>
   | { status: 'error'; notFound: boolean }
   | { status: 'cancelled' }
 
@@ -12,12 +14,18 @@ export function useEventRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
     load: typeof load
     attempt: number
     result: EventResult<T>
+    lastReady?: Ready<T>
   }>()
 
   useEffect(() => {
     const controller = new AbortController()
     function finish(result: EventResult<T>) {
-      if (!controller.signal.aborted) setSettled({ load, attempt, result })
+      if (!controller.signal.aborted) {
+        setSettled((previous) => ({
+          load, attempt, result,
+          lastReady: result.status === 'ready' ? result : previous?.load === load ? previous.lastReady : undefined,
+        }))
+      }
     }
 
     void (async () => {
@@ -36,5 +44,9 @@ export function useEventRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [load, attempt])
 
   const result = settled?.load === load && settled.attempt === attempt ? settled.result : { status: 'loading' as const }
-  return { result, retry: () => setAttempt((current) => current + 1) }
+  return {
+    result,
+    lastReady: settled?.load === load ? settled.lastReady : undefined,
+    retry: () => setAttempt((current) => current + 1),
+  }
 }

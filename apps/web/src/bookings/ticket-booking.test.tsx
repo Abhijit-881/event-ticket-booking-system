@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -237,7 +237,7 @@ describe('booking request and inventory refresh', () => {
 
     await act(async () => response.resolve(Response.json(booking, { status: 201 })))
     confirm()
-    expect(main().getAllByText(/5 seats available/i).length).toBeGreaterThan(0)
+    await waitFor(() => expect(main().getAllByText(/5 seats available/i).length).toBeGreaterThan(0))
     expect(fetchesForEvent()).toHaveLength(2)
     expect(bookingPosts()).toHaveLength(1)
     await select('6', user)
@@ -255,7 +255,7 @@ describe('booking request and inventory refresh', () => {
     await act(async () => fireEvent.click(bookButton()))
 
     confirm()
-    expect(main().getByText(/sold out/i)).toBeVisible()
+    expect(await main().findByText(/sold out/i)).toBeVisible()
     const button = main().queryByRole('button', { name: /book tickets|confirm booking/i })
     if (button) expect(button).toBeDisabled()
     expect(fetchesForEvent()).toHaveLength(2)
@@ -270,7 +270,7 @@ describe('booking request and inventory refresh', () => {
     await act(async () => fireEvent.click(bookButton()))
 
     confirm()
-    expect(main().getByText(/could not (?:refresh|update)|availability.*(?:unavailable|could not)/i)).toBeVisible()
+    expect(await main().findByText(/could not (?:refresh|update)|availability.*(?:unavailable|could not)/i)).toBeVisible()
     expect(main().queryByText(/booking failed|could not book|synthetic private diagnostic/i)).not.toBeInTheDocument()
     expect(fetchesForEvent()).toHaveLength(2)
     expect(bookingPosts()).toHaveLength(1)

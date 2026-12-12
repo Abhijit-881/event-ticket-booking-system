@@ -15,7 +15,8 @@ function returnPath(value: unknown) {
   }
   const pathname = value.split(/[?#]/, 1)[0]
   if (new URL(value, 'https://app.invalid').pathname !== pathname) return '/events'
-  if (['/events', '/bookings', '/admin', '/admin/events/new'].includes(pathname) ||
+  const eventDetail = /^\/events\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(pathname)
+  if (eventDetail || ['/events', '/bookings', '/admin', '/admin/events/new'].includes(pathname) ||
     (matchPath('/admin/events/:id/edit', pathname) && !/%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(pathname))) {
     return value
   }

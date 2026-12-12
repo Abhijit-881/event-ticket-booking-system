@@ -2,11 +2,12 @@ import { useRef, useState, type ReactNode } from 'react'
 import { ApiError, request, type ApiRequestOptions } from '../api/api-client'
 import { AuthContext, type AuthUser, type LoginCredentials } from './auth-context'
 
-type SignedInSession = { user: AuthUser; accessToken: string }
+type SignedInSession = { user: AuthUser; accessToken: string; version: number }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SignedInSession | null>(null)
   const currentSession = useRef<SignedInSession | null>(null)
+  const sessionVersion = useRef(0)
   const loginAttempt = useRef<symbol | null>(null)
 
   function updateSession(next: SignedInSession | null) {
@@ -27,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (typeof accessToken !== 'string' || !accessToken.trim() || (role !== 'USER' && role !== 'ADMIN')) {
         throw new ApiError('The API returned an invalid sign-in response.', { kind: 'http', status: 200 })
       }
-      updateSession({ user: { id, name, email, role, createdAt }, accessToken })
+      updateSession({ user: { id, name, email, role, createdAt }, accessToken, version: ++sessionVersion.current })
     } finally {
       if (loginAttempt.current === attempt) loginAttempt.current = null
     }
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={{
       user: session?.user ?? null,
       accessToken: session?.accessToken ?? null,
+      sessionVersion: session?.version,
       login,
       logout,
       authenticatedRequest,

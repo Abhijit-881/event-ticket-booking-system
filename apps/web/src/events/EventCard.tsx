@@ -1,18 +1,13 @@
 import { useId } from 'react'
 import { Link } from 'react-router'
 import { StatusBadge } from '../components/StatusBadge'
+import { displayEventPrice } from './event-price'
 import type { TicketEvent } from './event-types'
 
 const utcDateTime = new Intl.DateTimeFormat(undefined, {
   year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   timeZone: 'UTC', timeZoneName: 'short',
 })
-
-function ticketPrice(price: string) {
-  if (/^0+(?:\.0+)?$/.test(price)) return 'Free'
-  const [whole, fraction = ''] = price.split('.')
-  return whole + '.' + fraction.padEnd(2, '0')
-}
 
 export function EventAvailability({ event, asOf }: { event: TicketEvent; asOf: number }) {
   const started = Date.parse(event.eventDate) <= asOf
@@ -25,7 +20,7 @@ export function EventAvailability({ event, asOf }: { event: TicketEvent; asOf: n
   )
 }
 
-export function EventFacts({ event, showCapacity = false }: { event: TicketEvent; showCapacity?: boolean }) {
+export function EventFacts({ event, showCapacity = false, showTicketInfo = true }: { event: TicketEvent; showCapacity?: boolean; showTicketInfo?: boolean }) {
   return (
     <dl className="grid grid-cols-2 gap-4 text-sm">
       <div>
@@ -40,14 +35,18 @@ export function EventFacts({ event, showCapacity = false }: { event: TicketEvent
         <dt className="text-secondary">Date and time</dt>
         <dd className="font-medium"><time dateTime={event.eventDate}>{utcDateTime.format(new Date(event.eventDate))}</time></dd>
       </div>
-      <div>
-        <dt className="text-secondary">Ticket price</dt>
-        <dd className="font-medium">{ticketPrice(event.ticketPrice)}</dd>
-      </div>
-      <div>
-        <dt className="text-secondary">Availability</dt>
-        <dd className="font-medium">{event.availableSeats} seats available</dd>
-      </div>
+      {showTicketInfo && (
+        <>
+          <div>
+            <dt className="text-secondary">Ticket price</dt>
+            <dd className="font-medium">{displayEventPrice(event.ticketPrice)}</dd>
+          </div>
+          <div>
+            <dt className="text-secondary">Availability</dt>
+            <dd className="font-medium">{event.availableSeats} seats available</dd>
+          </div>
+        </>
+      )}
       {showCapacity && (
         <div><dt className="text-secondary">Total seats</dt><dd className="font-medium">{event.totalSeats}</dd></div>
       )}
