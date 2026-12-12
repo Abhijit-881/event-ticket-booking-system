@@ -128,3 +128,53 @@ it('does not let an earlier session’s late 401 clear a newer session', async (
   })
   expect(result.current).toMatchObject({ user: profile, accessToken: nextToken })
 })
+
+it('keeps the newer login when an earlier attempt resolves last', async () => {
+  const first = pending<unknown>()
+  const second = pending<unknown>()
+  mockedRequest.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const { result } = renderSession()
+
+  const nextToken = 'newer-synthetic-access-token'
+  let earlier!: Promise<void>
+  let later!: Promise<void>
+  act(() => {
+    earlier = result.current.login(credentials)
+    later = result.current.login(credentials)
+  })
+  const superseded = expect(earlier).rejects.toMatchObject({ kind: 'aborted' })
+  expect(mockedRequest).toHaveBeenCalledTimes(2)
+
+  await act(async () => {
+    second.resolve({ ...profile, accessToken: nextToken })
+    await later
+  })
+  expect(result.current).toMatchObject({ user: profile, accessToken: nextToken })
+
+  await act(async () => {
+    first.resolve({ ...profile, role: 'ADMIN', accessToken })
+    await superseded
+  })
+  expect(result.current).toMatchObject({ user: profile, accessToken: nextToken })
+})
+
+it('does not sign in when a cancelled login still returns a response', async () => {
+  const response = pending<unknown>()
+  const controller = new AbortController()
+  mockedRequest.mockReturnValueOnce(response.promise)
+  const { result } = renderSession()
+
+  let login!: Promise<void>
+  act(() => { login = result.current.login(credentials, controller.signal) })
+  const cancelled = expect(login).rejects.toMatchObject({ kind: 'aborted' })
+  expect(mockedRequest).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({
+    signal: controller.signal,
+  }))
+
+  await act(async () => {
+    controller.abort()
+    response.resolve({ ...profile, accessToken })
+    await cancelled
+  })
+  expect(result.current).toMatchObject({ user: null, accessToken: null })
+})
