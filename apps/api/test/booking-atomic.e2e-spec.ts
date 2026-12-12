@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { openVerifiedFixtureDatabase } from './helpers/verified-fixture-database';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
   observeEventContention,
@@ -86,7 +87,7 @@ describe('POST /api/v1/events/:id/book — atomic booking', () => {
 
   beforeAll(async () => {
     const url = getTestDatabaseUrl();
-    db = new PrismaClient({ datasourceUrl: url });
+    db = await openVerifiedFixtureDatabase(url);
     const [target] = await db.$queryRaw<
       { name: string; port: number; hasBooking: boolean }[]
     >`
@@ -98,8 +99,7 @@ describe('POST /api/v1/events/:id/book — atomic booking', () => {
       port: 5433,
       hasBooking: true,
     });
-    verifiedTestDatabase = true;
-    locker = new PrismaClient({ datasourceUrl: url });
+    locker = await openVerifiedFixtureDatabase(url);
 
     jest.replaceProperty(process, 'env', {
       ...process.env,
@@ -113,6 +113,7 @@ describe('POST /api/v1/events/:id/book — atomic booking', () => {
     }).compile();
     app = module.createNestApplication();
     await app.init();
+    verifiedTestDatabase = true;
     [firstBuyer, secondBuyer] = await Promise.all(emails.map(registerBuyer));
   });
 

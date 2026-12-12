@@ -13,6 +13,7 @@ import { parseEnv } from 'node:util';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { openVerifiedFixtureDatabase } from './helpers/verified-fixture-database';
 jest.mock('@nestjs/observe', () => ({
   createObserveModule: () => ({
     ObserveModule: { forRoot: () => ({ module: class TestObserveModule {} }) },
@@ -92,14 +93,13 @@ describe('GET /api/v1/bookings/me', () => {
 
   beforeAll(async () => {
     const url = getTestDatabaseUrl();
-    db = new PrismaClient({ datasourceUrl: url });
+    db = await openVerifiedFixtureDatabase(url);
     await expect(db.$queryRaw`
       SELECT current_database() AS name, inet_server_port() AS port,
              to_regclass('public."Booking"') IS NOT NULL AS "hasBooking"
     `).resolves.toEqual([
       { name: 'event_ticket_booking_test', port: 5433, hasBooking: true },
     ]);
-    verifiedTestDatabase = true;
 
     jest.replaceProperty(process, 'env', {
       ...process.env,
@@ -113,6 +113,7 @@ describe('GET /api/v1/bookings/me', () => {
     }).compile();
     app = module.createNestApplication();
     await app.init();
+    verifiedTestDatabase = true;
 
     [owner, other, empty] = await Promise.all(emails.map(registerBuyer));
     event = await db.event.create({

@@ -11,6 +11,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { verifyPassword } from '../src/users/password';
+import { openVerifiedFixtureDatabase } from './helpers/verified-fixture-database';
 
 jest.mock('@nestjs/observe', () => ({
   createObserveModule: () => ({
@@ -57,7 +58,7 @@ describe('Local first-admin bootstrap', () => {
 
   beforeAll(async () => {
     const url = getTestDatabaseUrl();
-    fixtureDb = new PrismaClient({ datasourceUrl: url.href });
+    fixtureDb = await openVerifiedFixtureDatabase(url.href);
     await expect(fixtureDb.$queryRaw`
       SELECT current_database() AS name, inet_server_port() AS port
     `).resolves.toEqual([{ name: 'event_ticket_booking_test', port: 5433 }]);
@@ -66,6 +67,11 @@ describe('Local first-admin bootstrap', () => {
     createdSchema = true;
     url.searchParams.set('schema', schema);
     const testUrl = url.href;
+    db = await openVerifiedFixtureDatabase(testUrl, schema);
+    await expect(db.$queryRaw`
+      SELECT current_database() AS name, current_schema() AS schema
+    `).resolves.toEqual([{ name: 'event_ticket_booking_test', schema }]);
+
     const userMigration = readFileSync(
       'prisma/migrations/20261211093534_add_user_model/migration.sql',
       'utf8',
@@ -78,10 +84,6 @@ describe('Local first-admin bootstrap', () => {
         await tx.$executeRaw(Prisma.raw(statement));
       }
     });
-    db = new PrismaClient({ datasourceUrl: testUrl });
-    await expect(db.$queryRaw`
-      SELECT current_database() AS name, current_schema() AS schema
-    `).resolves.toEqual([{ name: 'event_ticket_booking_test', schema }]);
     jest.replaceProperty(process, 'env', {
       ...process.env,
       NODE_ENV: 'test',
@@ -102,7 +104,7 @@ describe('Local first-admin bootstrap', () => {
   });
 
   beforeEach(async () => {
-    await db.user.deleteMany();
+    if (app) await db.user.deleteMany();
   });
 
   afterAll(async () => {

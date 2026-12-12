@@ -6,10 +6,14 @@ import {
 import { PrismaClient } from '@prisma/client';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import {
+  connectVerifiedTestDatabase,
+  disconnectTestDatabase,
+} from './test-database-identity';
 import { loadTestDatabaseUrl } from './test-database-url';
 
-function loadDatabaseUrl(): string {
-  if (process.env.NODE_ENV === 'test') return loadTestDatabaseUrl();
+function loadDatabaseUrl(testing: boolean): string {
+  if (testing) return loadTestDatabaseUrl();
 
   const datasourceUrl =
     process.env.DATABASE_URL ??
@@ -29,15 +33,33 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnApplicationShutdown
 {
+  private readonly testing: boolean;
+  private testInitialization?: Promise<string>;
+  private testShutdown?: Promise<void>;
+
   constructor() {
-    super({ datasourceUrl: loadDatabaseUrl() });
+    const testing = process.env.NODE_ENV === 'test';
+    super({ datasourceUrl: loadDatabaseUrl(testing) });
+    this.testing = testing;
   }
 
   async onModuleInit(): Promise<void> {
-    await this.$connect();
+    if (!this.testing) return this.$connect();
+    if (this.testShutdown) throw new Error('Test database has shut down');
+
+    this.testInitialization ??= connectVerifiedTestDatabase(this);
+    await this.testInitialization;
   }
 
   async onApplicationShutdown(): Promise<void> {
-    await this.$disconnect();
+    if (!this.testing) return this.$disconnect();
+
+    // Failed initialization already disconnects before it rejects.
+    this.testShutdown ??=
+      this.testInitialization?.then(
+        () => disconnectTestDatabase(this),
+        () => undefined,
+      ) ?? Promise.resolve();
+    await this.testShutdown;
   }
 }

@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { openVerifiedFixtureDatabase } from './helpers/verified-fixture-database';
 import {
   observeEventContention,
   withBookingCommitFault,
@@ -84,15 +85,14 @@ describe('POST /api/v1/events/:id/add-seats', () => {
 
   beforeAll(async () => {
     const url = getTestDatabaseUrl();
-    db = new PrismaClient({ datasourceUrl: url });
+    db = await openVerifiedFixtureDatabase(url);
     await expect(db.$queryRaw`
       SELECT current_database() AS name, inet_server_port() AS port,
              to_regclass('public."Booking"') IS NOT NULL AS "hasBooking"
     `).resolves.toEqual([
       { name: 'event_ticket_booking_test', port: 5433, hasBooking: true },
     ]);
-    verifiedTestDatabase = true;
-    locker = new PrismaClient({ datasourceUrl: url });
+    locker = await openVerifiedFixtureDatabase(url);
 
     jest.replaceProperty(process, 'env', {
       ...process.env,
@@ -106,6 +106,7 @@ describe('POST /api/v1/events/:id/add-seats', () => {
     }).compile();
     app = module.createNestApplication();
     await app.init();
+    verifiedTestDatabase = true;
 
     [firstAdmin, secondAdmin, buyer] = await Promise.all([
       login(emails[0], Role.ADMIN),
@@ -115,6 +116,7 @@ describe('POST /api/v1/events/:id/add-seats', () => {
   });
 
   beforeEach(async () => {
+    if (!verifiedTestDatabase) return;
     event = await db.event.create({
       data: {
         eventCode: `${prefix}-${randomUUID()}`,
