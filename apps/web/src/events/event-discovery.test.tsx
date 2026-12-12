@@ -248,6 +248,18 @@ describe('event search and pagination', () => {
     expect(screen.getByText(/must|cannot|enter a valid/i)).toBeVisible()
   })
 
+  it('rejects a reversed price range even when the decimals round to the same number', async () => {
+    fetchMock.mockResolvedValueOnce(page())
+    const { user } = await renderDiscovery()
+
+    await setFilter(user, 'Minimum price', '1.00000000000000002')
+    await setFilter(user, 'Maximum price', '1.00000000000000001')
+    await apply(user)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/minimum price.*maximum price/i)
+    expect(requests).toHaveLength(1)
+  })
+
   it('uses metadata for page controls, preserves filters, and resets the page on filter changes and clearing', async () => {
     fetchMock.mockResolvedValueOnce(page())
       .mockResolvedValueOnce(page([event], 1, 41))
@@ -324,6 +336,17 @@ describe('public event details', () => {
     await user.click(navButton(/retry|try again/i))
     expectGet(1, details, {}, false)
     expect(screen.getByRole('heading', { name: event.name, level: 1 })).toBeVisible()
+  })
+
+  it('marks an event as started at its exact start instant even with seats remaining', async () => {
+    const startingNow = { ...event, eventDate: new Date().toISOString() }
+    fetchMock.mockResolvedValueOnce(Response.json(startingNow))
+    await renderDiscovery(detailsRoute, false)
+
+    const main = within(screen.getByRole('main'))
+    expect(main.getByText('Past event')).toBeVisible()
+    expect(main.queryByText('Available', { exact: true })).not.toBeInTheDocument()
+    expect(main.getByText('7 seats available')).toBeVisible()
   })
 
   it('labels a past, sold-out event and links back to the listing', async () => {
