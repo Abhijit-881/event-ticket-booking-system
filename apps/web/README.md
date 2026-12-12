@@ -54,4 +54,5 @@ The build writes to `apps/web/dist`. For local API calls from the preview, add t
 ## Documentation
 
 - [Frontend architecture, routes, and workflows](../../docs/frontend-architecture.md)
+- [Frontend test report and TDD evidence](../../docs/frontend-test-report.md)
 - [Backend API reference](../../docs/backend-api.md)

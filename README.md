@@ -1,13 +1,13 @@
 ﻿# Incubyte Event Ticket Booking System
 
-An event ticket booking assessment. The backend provides user registration and login, event management, ticket booking and cancellation, and administrator seat management.
+An event ticket booking assessment with a browser interface for discovering events, booking and cancelling tickets, and managing events and seat capacity as an administrator.
 
 ## Stack
-- Frontend: React, TypeScript, Tailwind CSS
+- Frontend: React, TypeScript, Vite, React Router, Tailwind CSS v4
 - Backend: NestJS, TypeScript
 - Database: PostgreSQL (local installation)
 - ORM: Prisma
-- Testing: Jest and Supertest
+- Testing: Jest and Supertest for the backend, Vitest and React Testing Library for the frontend
 
 ## Backend documentation
 
@@ -18,9 +18,19 @@ An event ticket booking assessment. The backend provides user registration and l
 
 Use the setup guide to prepare PostgreSQL on port `5433`, configure the development and test databases, and apply the committed migrations. Start the backend with `pnpm dev:api`. The frontend workspace has a separate `pnpm dev:web` command.
 
+## Frontend documentation
+
+- [Frontend setup and workspace commands](apps/web/README.md)
+- [Frontend architecture, routes, and workflows](docs/frontend-architecture.md)
+- [Frontend test report and TDD evidence](docs/frontend-test-report.md)
+
+The frontend implements registration and login, event listing and search, ticket purchase, booking history and cancellation, and administrator event and seat management. Start it with `pnpm dev:web` after following the frontend setup guide.
+
+The backend report records **495 passing tests**. The frontend report records **307 passing tests**. The **802 reported passes** come from separate backend and frontend verification runs. Frontend tests used mocks, and live full-stack verification remains pending for Phase 7.
+
 ## Submission status
 
-Frontend documentation, application screenshots, final AI conversation exports, and final submission verification are pending.
+Application screenshots, final AI conversation exports, and final submission verification are pending.
 
 ## My AI Usage
 
