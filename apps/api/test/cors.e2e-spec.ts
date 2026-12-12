@@ -224,3 +224,31 @@ describe('CORS startup configuration', () => {
     }
   });
 });
+
+describe('CORS startup rejects origins malformed before normalization', () => {
+  it.each([
+    ['a fullwidth asterisk (U+FF0A)', 'https://\uFF0A.example.invalid'],
+    [
+      'a trailing control character (U+0001)',
+      'https://tickets.example.invalid\u0001',
+    ],
+  ] as const)(
+    'rejects %s before the production API listens',
+    async (_label, origin) => {
+      const instance = startApi({
+        NODE_ENV: 'production',
+        CORS_ALLOWED_ORIGINS: origin,
+      });
+      try {
+        const result = await instance.started;
+        expect(result.kind).toBe('exited');
+        if (result.kind === 'exited') {
+          expect(result.code).not.toBe(0);
+          expect(/CORS_ALLOWED_ORIGINS/i.test(result.stderr)).toBe(true);
+        }
+      } finally {
+        await instance.stop();
+      }
+    },
+  );
+});
