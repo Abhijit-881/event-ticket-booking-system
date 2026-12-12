@@ -46,7 +46,7 @@ export function BookingCard({ booking, loadedAt, cancellationDisabled, onCancel 
         </div>
         <div>
           <dt className="text-secondary">Booking total</dt>
-          <dd className="font-medium">{formatDecimalAmount(booking.totalAmount)}</dd>
+          <dd className="font-medium wrap-anywhere">{formatDecimalAmount(booking.totalAmount)}</dd>
         </div>
         <div>
           <dt className="text-secondary">Booked on</dt>
