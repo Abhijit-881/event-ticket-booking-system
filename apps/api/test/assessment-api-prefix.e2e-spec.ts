@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Role } from '@prisma/client';
+import { BookingStatus, Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -144,6 +144,54 @@ describe('Assessment API prefix compatibility', () => {
       .expect(201);
     return (response.body as { id: string }).id;
   }
+
+  describe('Event deletion preserves booking history', () => {
+    it.each([
+      { status: BookingStatus.CONFIRMED, availableSeats: 8 },
+      { status: BookingStatus.CANCELLED, availableSeats: 10 },
+    ])(
+      'preserves the event, booking and inventory for a $status booking',
+      async ({ status, availableSeats }) => {
+        const event = await createEvent();
+        const bookingId = await bookFixture(event.id);
+        if (status === BookingStatus.CANCELLED) {
+          await api()
+            .post(`/api/v1/bookings/${bookingId}/cancel`)
+            .auth(buyerToken, { type: 'bearer' })
+            .expect(200);
+        }
+
+        const eventWhere = { id: event.id };
+        const bookingWhere = { eventId: event.id };
+        const beforeEvent = await db.event.findUniqueOrThrow({
+          where: eventWhere,
+        });
+        const beforeBookings = await db.booking.findMany({
+          where: bookingWhere,
+        });
+        expect(beforeEvent).toMatchObject({ totalSeats: 10, availableSeats });
+        expect(beforeBookings).toHaveLength(1);
+        expect(beforeBookings[0]).toMatchObject({
+          id: bookingId,
+          userId: buyerId,
+          quantity: 2,
+          status,
+        });
+
+        await api()
+          .delete(`/api/v1/events/${event.id}`)
+          .auth(adminToken, { type: 'bearer' })
+          .expect(409);
+
+        await expect(
+          db.event.findUnique({ where: eventWhere }),
+        ).resolves.toEqual(beforeEvent);
+        await expect(
+          db.booking.findMany({ where: bookingWhere }),
+        ).resolves.toEqual(beforeBookings);
+      },
+    );
+  });
 
   describe.each(['/api', '/api/v1'])('%s', (prefix) => {
     it('POST /auth/login returns the user and an access token', async () => {
