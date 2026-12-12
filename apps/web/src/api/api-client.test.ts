@@ -311,3 +311,92 @@ describe('API errors', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('API client safety regressions', () => {
+  it.each([
+    ['embedded credentials', 'https://synthetic:example@example.invalid'],
+    ['empty user information', 'https://@example.invalid'],
+    ['path normalized away by the URL parser', 'https://example.invalid/a/..'],
+    ['empty query', 'https://example.invalid/?'],
+    ['empty fragment', 'https://example.invalid/#'],
+    ['trailing control character', 'https://example.invalid/\u0001'],
+    ['normalized wildcard hostname', 'https://\uFF0A.example.invalid'],
+  ])('rejects an origin with %s without echoing the configuration', async (_, value) => {
+    vi.stubEnv('VITE_API_BASE_URL', value)
+
+    await expect(request('/api/events')).rejects.toThrow(
+      /^VITE_API_BASE_URL must be an HTTP or HTTPS origin\.$/,
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['backslash', '/\\other.example.invalid/'],
+    ['tab', '/\t/other.example.invalid/'],
+    ['leading whitespace', ' /api/events'],
+  ])('rejects a path containing a %s before sending a bearer token', async (_, path) => {
+    await expect(request(path, { accessToken: token })).rejects.toThrow(/request path/i)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('instructs Fetch to reject redirects when sending a bearer token', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: 'example-user' }))
+
+    await request('/api/v1/auth/me', { accessToken: token })
+
+    const sent = sentRequest()
+    expect(sent.redirect).toBe('error')
+    expect(sent.headers.get('Authorization')).toBe('Bearer ' + token)
+    expect(sent.credentials).toBe('omit')
+  })
+
+  it('instructs Fetch to reject redirects when submitting login credentials', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: 'example-user' }))
+    const body = { email: 'test@example.invalid', password: 'synthetic-password' }
+
+    await request('/api/auth/login', { method: 'POST', body })
+
+    const sent = sentRequest()
+    expect(sent.redirect).toBe('error')
+    expect(await sent.json()).toEqual(body)
+  })
+
+  it('reports an invalid success body without including the raw response', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>synthetic-content</html>', { status: 200 }))
+
+    await expectApiError(request('/api/events'), {
+      kind: 'http',
+      status: 200,
+      message: 'The API returned an invalid response.',
+    })
+  })
+
+  it('keeps database diagnostics out of both user-facing error fields', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({
+      message: 'duplicate key value violates unique constraint "synthetic_table"',
+    }, { status: 409 }))
+
+    const result = request('/api/events')
+    await expectApiError(result, {
+      kind: 'http',
+      status: 409,
+      message: 'The request conflicts with the current state.',
+    })
+    await expect(result).rejects.not.toHaveProperty('messages', expect.anything())
+  })
+
+  it('classifies cancellation during response parsing without echoing the abort reason', async () => {
+    const controller = new AbortController()
+    const response = Response.json({ data: [] })
+    vi.spyOn(response, 'json').mockImplementationOnce(async () => {
+      controller.abort(new Error('synthetic-private-reason'))
+      throw controller.signal.reason
+    })
+    fetchMock.mockResolvedValueOnce(response)
+
+    await expectApiError(request('/api/events', { signal: controller.signal }), {
+      kind: 'aborted',
+      message: 'The request was cancelled.',
+    })
+  })
+})
