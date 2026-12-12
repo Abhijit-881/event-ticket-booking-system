@@ -114,7 +114,7 @@ describe('Local first-admin bootstrap', () => {
     }
   });
 
-  function bootstrap(input = account, args = ['--confirm']) {
+  function bootstrap(input = account, args = ['--confirm'], debug?: string) {
     const entry = 'src/cli/bootstrap-admin.ts';
     if (!existsSync(entry)) {
       throw new Error('Local admin bootstrap CLI is missing');
@@ -128,7 +128,8 @@ describe('Local first-admin bootstrap', () => {
         ...args,
       ],
       {
-        env: process.env,
+        env:
+          debug === undefined ? process.env : { ...process.env, DEBUG: debug },
         input: JSON.stringify(input),
         encoding: 'utf8',
         timeout: 15_000,
@@ -138,7 +139,7 @@ describe('Local first-admin bootstrap', () => {
       throw new Error('Could not run the local admin bootstrap CLI');
     const output = result.stdout + result.stderr;
     expect(output.includes(input.password)).toBe(false);
-    return { status: result.status, stderr: result.stderr };
+    return { status: result.status, stderr: result.stderr, output };
   }
 
   function http() {
@@ -201,6 +202,75 @@ describe('Local first-admin bootstrap', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/email.*already/i);
     await expect(db.user.findMany()).resolves.toEqual(before);
+  });
+
+  describe('credential logging with Prisma diagnostics', () => {
+    const debug = 'prisma:client';
+
+    function expectRedactedOutput(
+      output: string,
+      password: string,
+      storedHash?: string,
+    ) {
+      const databaseUrl = process.env.TEST_DATABASE_URL;
+      if (!databaseUrl)
+        throw new Error('The disposable database URL is missing');
+
+      // A failed insert can log a new hash that PostgreSQL never persisted.
+      const bcryptHash = /\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}/;
+      expect({
+        plaintextPasswordAppears: output.includes(password),
+        storedHashAppears:
+          storedHash === undefined ? false : output.includes(storedHash),
+        bcryptHashAppears: bcryptHash.test(output),
+        databaseUrlAppears: output.includes(databaseUrl),
+      }).toEqual({
+        plaintextPasswordAppears: false,
+        storedHashAppears: false,
+        bcryptHashAppears: false,
+        databaseUrlAppears: false,
+      });
+    }
+
+    it('keeps credentials out of stdout and stderr after a successful bootstrap', async () => {
+      const { status, output } = bootstrap(account, ['--confirm'], debug);
+      expect(status).toBe(0);
+      const user = await db.user.findUniqueOrThrow({
+        where: { email: account.email },
+      });
+      await expect(
+        verifyPassword(account.password, user.password),
+      ).resolves.toBe(true);
+
+      expectRedactedOutput(output, account.password, user.password);
+    });
+
+    it('keeps credentials out of stdout and stderr when input is invalid', async () => {
+      const input = { ...account, email: 'invalid-email' };
+      const { status, output } = bootstrap(input, ['--confirm'], debug);
+      expect(status).toBe(1);
+      expect(await db.user.count()).toBe(0);
+
+      expectRedactedOutput(output, input.password);
+    });
+
+    it('keeps credentials out of stdout and stderr when an occupied email rejects the insert', async () => {
+      await http().post('/api/auth/register').send(account).expect(201);
+      const existing = await db.user.findUniqueOrThrow({
+        where: { email: account.email },
+      });
+      const input = { ...account, password: randomUUID() };
+      const { status, output } = bootstrap(input, ['--confirm'], debug);
+      expect(status).toBe(1);
+      const current = await db.user.findUniqueOrThrow({
+        where: { email: account.email },
+      });
+      expect(current.id).toBe(existing.id);
+      expect(current.role).toBe(Role.USER);
+      expect(current.password === existing.password).toBe(true);
+
+      expectRedactedOutput(output, input.password, existing.password);
+    });
   });
 
   it('keeps public registration USER-only and rejects an injected ADMIN role', async () => {
