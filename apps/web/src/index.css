@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@theme {
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-background: #f8fafc;
+  --color-surface: #ffffff;
+  --color-ink: #0f172a;
+  --color-secondary: #64748b;
+  --color-divider: #e2e8f0;
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
 :root {
   --text: #6b6375;
   --text-h: #08060d;
@@ -52,7 +66,7 @@
   }
 }
 
-#root {
+#root:has(> #center) {
   width: 1126px;
   max-width: 100%;
   margin: 0 auto;
@@ -68,14 +82,13 @@ body {
   margin: 0;
 }
 
-h1,
-h2 {
+:where(#center, #next-steps) :is(h1, h2) {
   font-family: var(--heading);
   font-weight: 500;
   color: var(--text-h);
 }
 
-h1 {
+#center h1 {
   font-size: 56px;
   letter-spacing: -1.68px;
   margin: 32px 0;
@@ -84,7 +97,7 @@ h1 {
     margin: 20px 0;
   }
 }
-h2 {
+#next-steps h2 {
   font-size: 24px;
   line-height: 118%;
   letter-spacing: -0.24px;
