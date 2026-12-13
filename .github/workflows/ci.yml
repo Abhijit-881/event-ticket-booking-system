@@ -154,8 +154,9 @@ jobs:
           VITE_API_BASE_URL: https://incubyte-ticket-booking-api.onrender.com
         run: |
           pnpm --filter web build
-          stage="$RUNNER_TEMP/incubyte-vercel/.vercel/output"
-          mkdir -p "$stage/static"
+          upload="$RUNNER_TEMP/incubyte-vercel"
+          stage="$upload/apps/web/.vercel/output"
+          mkdir -p "$stage/static" "$upload/.vercel"
           cp -R apps/web/dist/. "$stage/static/"
           test -s "$stage/static/index.html"
           cat > "$stage/config.json" <<'JSON'
@@ -168,6 +169,7 @@ jobs:
             ]
           }
           JSON
+          ln -s ../apps/web/.vercel/output "$upload/.vercel/output"
       - name: Install pinned Vercel CLI
         run: npm install --global vercel@69.1.0
       - name: Deploy the checked main commit
@@ -215,5 +217,29 @@ jobs:
 
           require_current_main
           unset RENDER_DEPLOY_HOOK_URL
-          vercel deploy --cwd "$RUNNER_TEMP/incubyte-vercel" --prebuilt --prod --yes \
-            --meta "releaseCommit=$GITHUB_SHA" --token "$VERCEL_TOKEN"
+          VERCEL_DEPLOYMENT_URL="$(vercel deploy --cwd "$RUNNER_TEMP/incubyte-vercel" --prebuilt --prod --yes \
+            --meta "releaseCommit=$GITHUB_SHA" --token "$VERCEL_TOKEN")"
+          export VERCEL_DEPLOYMENT_URL
+          node --input-type=module <<'JS'
+          try {
+            const name = new URL(process.env.VERCEL_DEPLOYMENT_URL).hostname
+            if (!/^[a-z0-9-]+\.vercel\.app$/.test(name)) throw new Error('Invalid deployment hostname')
+            const api = new URL('https://api.vercel.com/v13/deployments/' + name)
+            const org = process.env.VERCEL_ORG_ID
+            if (org.startsWith('team_')) api.searchParams.set('teamId', org)
+            const response = await fetch(api, {
+              headers: { Authorization: 'Bearer ' + process.env.VERCEL_TOKEN },
+              redirect: 'error', signal: AbortSignal.timeout(30_000),
+            })
+            if (!response.ok) throw new Error('Deployment lookup failed')
+            const deployment = await response.json()
+            if (deployment.readyState !== 'READY' || deployment.target !== 'production' ||
+                deployment.meta?.releaseCommit !== process.env.GITHUB_SHA) {
+              throw new Error('Deployment is not ready for the expected commit')
+            }
+            console.log('Vercel verified READY production deployment for ' + deployment.meta.releaseCommit)
+          } catch {
+            console.error('Vercel did not verify the production release metadata. Check the deployment dashboard.')
+            process.exitCode = 1
+          }
+          JS
