@@ -133,20 +133,19 @@ const values: FormValues = {
 }
 const field = (key: keyof FormValues) => main().getByLabelText(fieldLabels[key])
 
-function localDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const parts = [date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()]
-    .map((part) => String(part).padStart(2, '0'))
-  return date.getFullYear() + '-' + parts[0] + '-' + parts[1] + 'T' + parts[2] + ':' + parts[3] + ':' + parts[4]
-}
-
 function fill(formValues: Partial<FormValues>) {
   for (const [name, value] of Object.entries(formValues)) {
     const input = field(name as keyof FormValues)
-    const text = input instanceof HTMLInputElement && input.type === 'datetime-local'
-      ? localDateTime(value) : value
-    fireEvent.change(input, { target: { value: text } })
+    if (name !== 'eventDate' || !Number.isFinite(Date.parse(value))) {
+      fireEvent.change(input, { target: { value } })
+      continue
+    }
+    const local = new Date(Date.parse(value) + (5 * 60 + 30) * 60_000).toISOString()
+    const hour = Number(local.slice(11, 13))
+    fireEvent.change(input, { target: { value: local.slice(0, 10) } })
+    fireEvent.change(main().getByLabelText('Hours'), { target: { value: String(hour % 12 || 12).padStart(2, '0') } })
+    fireEvent.change(main().getByLabelText('Minutes'), { target: { value: local.slice(14, 16) } })
+    fireEvent.change(main().getByLabelText('AM/PM'), { target: { value: hour < 12 ? 'AM' : 'PM' } })
   }
 }
 
@@ -467,8 +466,7 @@ describe('IST event schedule picker', () => {
   ])('previews %s:%s %s in IST and sends its UTC instant with zero seconds', async (h, m, half, display, iso) => {
     mutate.mockResolvedValueOnce(Response.json(event, { status: 201 }))
     await renderAdmin('/admin/events/new')
-    const { eventDate: _eventDate, ...fields } = values
-    fill(fields)
+    fill({ ...values, eventDate: '' })
     pick('2090-03-15', h, m, half)
     expect(main().getByLabelText('Event date')).toHaveAttribute('type', 'date')
     expect(within(hour()).getAllByRole('option')).toHaveLength(13)
@@ -482,8 +480,7 @@ describe('IST event schedule picker', () => {
   it('disables past dates and the current elapsed IST minute and blocks a forced past selection', async () => {
     vi.setSystemTime(new Date('2050-05-01T19:00:30Z'))
     await renderAdmin('/admin/events/new')
-    const { eventDate: _eventDate, ...fields } = values
-    fill(fields)
+    fill({ ...values, eventDate: '' })
     expect(main().getByLabelText('Event date')).toHaveAttribute('min', '2050-05-02')
     pick('2050-05-02', '12', '31', 'AM')
     expect(within(minute()).getByRole('option', { name: '30' })).toBeDisabled()

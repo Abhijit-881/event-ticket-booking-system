@@ -32,6 +32,10 @@ The grid uses the available content width. Chrome showed one, two, three and fou
 
 The images under `apps/web/public/art/` are original illustrative assets generated with OpenAI ImageGen for this project. The existing concert and theatre covers remain in use. The new prompts depict a stand-up microphone on a brick stage (`comedy-stage.jpg`), an indigo keynote stage (`tech-conference.jpg`), a floodlit cricket stadium (`cricket-stadium.jpg`), Indian street food at dusk (`street-food.jpg`), and a warmly lit event entrance (`event-fallback.jpg`). The artwork represents categories and fictional demo events.
 
+### Event schedule picker
+
+Create Event and Edit Event share a date calendar and separate hour, minute and AM/PM controls. The preview shows IST, while the API still receives a UTC timestamp. An unchanged edit keeps its original seconds and milliseconds. [Desktop screenshot](screenshots/event-schedule-desktop.png) · [Mobile screenshot](screenshots/event-schedule-mobile.png)
+
 ## Acceptance results
 
 | Check | Result |

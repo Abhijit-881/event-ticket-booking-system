@@ -9,8 +9,8 @@ const { apiOrigin, check, openIntegrationDatabase, readProfile, request, verifie
 const profile = readProfile('.env.integration-auth.local')
 const prefix = 'INT-ADMIN-' + randomBytes(5).toString('hex') + '-'
 const year = new Date().getUTCFullYear() + 2
-const createDate = year + '-06-15T04:30:12.123Z'
-const editDate = year + '-07-16T06:45:45.456Z'
+const createDate = year + '-06-15T04:30:00.000Z'
+const editDate = year + '-07-16T06:45:00.000Z'
 const list = '/api/events'
 let db, browser, initial, adminToken, created, savedBooking
 
@@ -68,8 +68,9 @@ function click(selector) { return evaluate('document.querySelector(' + JSON.stri
 function clickButton(label, root) { return evaluate(button(label, root) + '.click()') }
 
 function submit(fields, selector = 'main form') {
-  return evaluate('(()=>{const form=document.querySelector(' + JSON.stringify(selector) + ');Object.entries(' + JSON.stringify(fields) +
-    ').forEach(([key,value])=>{form.elements.namedItem(key).value=value});form.requestSubmit()})()')
+  return evaluate('(async()=>{const form=document.querySelector(' + JSON.stringify(selector) + ');for(const [key,value] of Object.entries(' +
+    JSON.stringify(fields) + ')){const control=form.elements.namedItem(key);Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control),"value").set.call(control,value);' +
+    'control.dispatchEvent(new Event("input",{bubbles:true}));control.dispatchEvent(new Event("change",{bubbles:true}));await new Promise(requestAnimationFrame)}form.requestSubmit()})()')
 }
 
 async function login(role, identity) {
@@ -187,7 +188,7 @@ scenario('ADMIN creates a future event once and invalid or duplicate submissions
   await click('main a[href="/admin/events/new"]')
   await textVisible('Create event', 'main h1')
   const expected = fields('managed')
-  const local = { ...expected, eventDate: year + '-06-15T10:00:12.123' }
+  const local = { ...expected, eventDate: year + '-06-15', eventHour: '10', eventMinute: '00', eventPeriod: 'AM' }
   const beforeInvalid = mark()
   await submit({ ...local, ticketPrice: '-1' })
   await textVisible('Enter a nonnegative decimal price')
@@ -227,7 +228,7 @@ scenario('PUT persists venue, date, category, description and price while protec
   await exchange(edit, detailPath(created.id), 'GET', 200, false)
   await textVisible('Unavailable seats: 3')
   const expected = { ...fields('managed', editDate), venue: 'Revised Hall', category: 'Theatre', description: 'Revised admin description', ticketPrice: 249.5 }
-  const local = { ...expected, eventDate: year + '-07-16T12:15:45.456' }
+  const local = { ...expected, eventDate: year + '-07-16', eventHour: '12', eventMinute: '15', eventPeriod: 'PM' }
   const invalid = mark()
   await submit({ ...local, totalSeats: 2 })
   await textVisible('cover all unavailable seats')

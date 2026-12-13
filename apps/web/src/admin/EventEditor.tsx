@@ -9,18 +9,13 @@ import { Input } from '../components/Input'
 import { LoadingState } from '../components/LoadingState'
 import type { TicketEvent } from '../events/event-types'
 import { useEventRequest } from '../events/use-event-request'
+import { EventSchedule } from './EventSchedule'
 import { adminLink, mutationFailure, positiveSeats } from './event-admin'
+import { scheduleInstant } from './event-schedule'
 
 const textFields = [['eventCode', 'Event code'], ['name', 'Event name'], ['venue', 'Venue'], ['category', 'Category']] as const
 type Field = (typeof textFields)[number][0] | 'eventDate' | 'ticketPrice' | 'totalSeats' | 'description'
 type Errors = Partial<Record<Field, string>>
-
-function localInput(timestamp?: string) {
-  if (!timestamp) return ''
-  const date = new Date(timestamp)
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 23)
-}
 
 function EventForm({ event }: { event?: TicketEvent }) {
   const { authenticatedRequest } = useAuth()
@@ -30,7 +25,6 @@ function EventForm({ event }: { event?: TicketEvent }) {
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ReturnType<typeof mutationFailure>>()
   const unavailable = event ? event.totalSeats - event.availableSeats : 0
-  const initialDate = localInput(event?.eventDate)
 
   useEffect(() => () => operation.current?.abort(), [])
 
@@ -40,7 +34,7 @@ function EventForm({ event }: { event?: TicketEvent }) {
     const form = submission.currentTarget
     const data = new FormData(form)
     const next: Errors = {}
-    const read = (key: Field) => String(data.get(key) ?? '')
+    const read = (key: string) => String(data.get(key) ?? '')
     const validText = (value: string) => !value.includes('\u0000') && !/\p{Cs}/u.test(value)
     const text = Object.fromEntries(textFields.map(([key, label]) => {
       const value = read(key).trim()
@@ -49,11 +43,11 @@ function EventForm({ event }: { event?: TicketEvent }) {
     }))
     const description = read('description')
     if (!validText(description)) next.description = 'Enter valid description text.'
-    const enteredDate = read('eventDate')
-    const parsed = new Date(enteredDate)
-    const normalized = localInput(parsed.toJSON() ?? undefined)
-    const date = event && normalized === initialDate ? new Date(event.eventDate) : parsed
-    if (!(date.getTime() > Date.now()) || !enteredDate || !normalized.startsWith(enteredDate)) {
+    const date = scheduleInstant({
+      eventDate: read('eventDate'), eventHour: read('eventHour'),
+      eventMinute: read('eventMinute'), eventPeriod: read('eventPeriod'),
+    }, event?.eventDate)
+    if (!date || date.getTime() <= Date.now()) {
       next.eventDate = 'Enter a valid date and time in the future.'
     }
     const priceText = read('ticketPrice')
@@ -68,8 +62,8 @@ function EventForm({ event }: { event?: TicketEvent }) {
     setErrors(next)
     setFailure(undefined)
     const invalid = Object.keys(next)[0]
-    if (invalid) {
-      const control = form.elements.namedItem(invalid)
+    if (invalid || !date) {
+      const control = form.elements.namedItem(invalid ?? 'eventDate')
       if (control instanceof HTMLElement) control.focus()
       return
     }
@@ -104,8 +98,7 @@ function EventForm({ event }: { event?: TicketEvent }) {
       <form noValidate onSubmit={submit} className="space-y-5">
         <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
           {textFields.map(([key, label]) => <Input key={key} label={label} name={key} required defaultValue={event?.[key]} error={errors[key]} />)}
-          <Input label="Event date and time (local)" name="eventDate" type="datetime-local" step="0.001" required
-            defaultValue={initialDate} error={errors.eventDate} />
+          <EventSchedule original={event?.eventDate} error={errors.eventDate} />
           <Input label="Ticket price" name="ticketPrice" inputMode="decimal" required defaultValue={event?.ticketPrice} error={errors.ticketPrice} />
           <Input label="Total seats" name="totalSeats" inputMode="numeric" required defaultValue={event?.totalSeats} error={errors.totalSeats} />
           <div className="space-y-1 sm:col-span-2">
