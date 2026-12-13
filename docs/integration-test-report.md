@@ -85,6 +85,6 @@ pnpm --filter api exec node --test test/integration/security-inventory.real.cjs
 
 ## Limitations and verdict
 
-Acceptance passed for the assessment application scope exercised here. An uncertain purchase blocks another submit in the active form and directs the user to booking history. Reloading or revisiting can permit a separate intentional purchase, because duplicate-purchase prevention is not persistent. JWTs are held in memory, so a reload requires sign-in again. The seven non-blocking lint warnings concern test helpers.
+Acceptance passed for the assessment application scope exercised here. An uncertain purchase blocks another submit in the active form and directs the user to booking history. Reloading or revisiting can permit a separate intentional purchase, because duplicate-purchase prevention is not persistent. Phase 8.10 adds tab-scoped JWT restoration through the authenticated profile endpoint. The seven non-blocking lint warnings concern test helpers.
 
 Deployment, CI/CD, screenshots, final AI usage reflection, and conversation exports remain separate deliverables.

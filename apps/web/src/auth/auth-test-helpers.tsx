@@ -18,7 +18,7 @@ export const profile: AuthUser = {
   role: 'USER',
   createdAt: '2030-04-01T12:00:00.000Z',
 }
-export function syntheticToken(expiresAt = Math.floor(Date.now() / 1000) + 3600, signature = 'fixture') {
+export function syntheticToken(expiresAt = Date.parse('2100-01-01T00:00:00Z') / 1000, signature = 'fixture') {
   return btoa('{"alg":"HS256"}').replace(/=+$/, '') + '.' +
     btoa(JSON.stringify({ sub: profile.id, exp: expiresAt })).replace(/=+$/, '') + '.' + signature
 }

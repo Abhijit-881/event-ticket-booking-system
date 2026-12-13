@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { Link, matchPath, NavLink, useLocation } from 'react-router'
+import { Link, matchPath, NavLink, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { Button } from './Button'
 
@@ -23,6 +23,7 @@ const adminLinks = [
 
 function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
   const { user, isAuthenticated, logout } = useAuth()
+  const navigate = useNavigate()
   const admin = user?.role === 'ADMIN'
   const links = isAuthenticated ? (admin ? adminLinks : memberLinks) : guestLinks
   const initials = user?.name.trim().split(/\s+/).slice(0, 2).map((name) => Array.from(name)[0]).join('').toUpperCase()
@@ -48,6 +49,7 @@ function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
           <button type="button" className="rail-logout" onClick={() => {
             onNavigate()
             logout()
+            navigate(admin ? '/admin/login' : '/login', { replace: true, state: null })
           }}>Log out</button>
         </div>
       )}

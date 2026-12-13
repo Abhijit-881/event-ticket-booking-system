@@ -5,7 +5,9 @@ const { resolve } = require('node:path')
 const { parseEnv } = require('node:util')
 
 const apiDirectory = resolve(__dirname, '../..')
-const apiOrigin = 'http://localhost:3000'
+// Match the IPv4 process verified below, even when a development server also listens on ::1.
+const apiOrigin = 'http://127.0.0.1:3000'
+const webOrigin = 'http://127.0.0.1:5173'
 const database = 'event_ticket_booking_integration'
 const owner = 'event_ticket_booking_integration_app'
 
@@ -74,4 +76,4 @@ function request(path, method = 'GET', body, token) {
   return fetch(apiOrigin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error' })
 }
 
-module.exports = { apiDirectory, apiOrigin, check, openIntegrationDatabase, readProfile, request, verifiedWrite }
+module.exports = { apiDirectory, apiOrigin, webOrigin, check, openIntegrationDatabase, readProfile, request, verifiedWrite }

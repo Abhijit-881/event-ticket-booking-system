@@ -111,7 +111,7 @@ powershell.exe -NoProfile -Command "$env:NODE_ENV='development'; Remove-Item Env
 
 Choose an unused email and a password of at least 8 characters and at most 72 UTF-8 bytes. Keep the password out of command arguments, shell history and files. The command checks the connected database, takes a table lock inside a transaction, and refuses to create a user if an administrator already exists or the email is occupied. Start the development API against the same local database.
 
-To check both roles, use two separate browser profiles or a normal window and a private window. Register a customer at `http://localhost:5173/register`, then sign in at `http://localhost:5173/login`. In the other session, sign in at `http://localhost:5173/admin/login` with the account created by the CLI. The customer should see the customer dashboard, and the administrator should see the Admin Portal. Each frontend session keeps its token in memory and requires sign-in again after a refresh.
+To check both roles, use two separate browser profiles or a normal window and a private window. Register a customer at `http://localhost:5173/register`, then sign in at `http://localhost:5173/login`. In the other session, sign in at `http://localhost:5173/admin/login` with the account created by the CLI. The customer should see the customer dashboard, and the administrator should see the Admin Portal. Each browser session restores a valid JWT after refresh by checking the profile endpoint. Explicit logout clears the stored token.
 
 If ports 3000 and 5173 are already serving an integration environment, leave those processes running and use separate development listeners. In one fresh Command Prompt at the repository root, run:
 

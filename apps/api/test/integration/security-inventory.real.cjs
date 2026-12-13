@@ -5,7 +5,7 @@ const { createHmac, randomBytes } = require('node:crypto')
 const path = require('node:path')
 const { after, before, test } = require('node:test')
 const { openBrowser, BrowserTestError } = require('./chrome.cjs')
-const { apiDirectory, apiOrigin, check, openIntegrationDatabase, readProfile, request, verifiedWrite } = require('./target.cjs')
+const { apiDirectory, apiOrigin, webOrigin, check, openIntegrationDatabase, readProfile, request, verifiedWrite } = require('./target.cjs')
 
 process.env.TS_NODE_PROJECT = path.resolve(apiDirectory, 'tsconfig.json')
 require('ts-node/register/transpile-only')
@@ -194,7 +194,7 @@ scenario('SQL-like text remains literal search data and the live CORS allowlist 
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).data.map(({ id }) => id), [target.id])
   assert.deepEqual(await snapshot(), before)
-  const allowed = 'http://localhost:5173'
+  const allowed = webOrigin
   for (const origin of [allowed, 'http://unapproved.example.invalid']) {
     const response = await fetch(apiOrigin + '/api/events', { method: 'OPTIONS', headers: {
       Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,content-type',
@@ -329,7 +329,7 @@ scenario('successful purchase remains confirmed when its inventory refresh fails
   assert.equal((await inventory(target, 3, 2)).length, 1)
 })
 
-scenario('live authentication throttles the sixth login and keeps secrets out of output and browser storage', async () => {
+scenario('live authentication throttles the sixth login and stores only the tab token', async () => {
   assert.equal(settings.AUTH_LOGIN_RATE_LIMIT, '5')
   const before = await snapshot()
   for (const status of [401, 401, 401, 429]) {
@@ -343,6 +343,6 @@ scenario('live authentication throttles the sixth login and keeps secrets out of
     profile.INTEGRATION_USER_PASSWORD, profile.INTEGRATION_ADMIN_PASSWORD, syntheticPassword]
   const logs = JSON.stringify(browser.messages)
   check(!secrets.some(secret => logs.includes(secret)) && !/\$2[ab]\$\d{2}\$[./A-Za-z0-9]{53}/.test(logs), 'Browser diagnostics exposed sensitive data')
-  check(await browser.evaluate('localStorage.length===0 && sessionStorage.length===0 && document.cookie===""'), 'Credentials persisted in browser storage')
+  check(await browser.evaluate('localStorage.length===0 && sessionStorage.length===1 && Boolean(sessionStorage.getItem("incubyte.accessToken")) && document.cookie===""'), 'Unexpected browser credential storage')
   assert.deepEqual(await snapshot(), before)
 })

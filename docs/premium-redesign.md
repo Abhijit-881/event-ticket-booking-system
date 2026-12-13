@@ -59,4 +59,4 @@ pnpm --filter api exec node --test test/integration/premium-workspace.real.cjs
 
 Set `PREMIUM_SCREENSHOTS=1` to regenerate screenshots. The browser suite checks desktop, tablet and mobile widths at 1440, 768 and 390 pixels. It creates identifiable synthetic fixtures and removes them through the guarded integration connection. The functional customer, administrator and concurrency journeys also use the separate Phase 7 browser suites.
 
-The application stores its JWT in memory. Reloading calls for a new sign-in. My Account is a read-only profile. Event management displays upcoming events from the existing listing endpoint.
+The application stores only its JWT in tab session storage. Reloading restores a session after backend verification while the token is valid. My Account is a read-only profile. Event management displays upcoming events from the existing listing endpoint.

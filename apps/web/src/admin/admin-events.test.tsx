@@ -5,7 +5,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthProvider'
 import { useAuth, type AuthUser } from '../auth/auth-context'
-import { accessToken, credentials, pending, profile } from '../auth/auth-test-helpers'
+import { accessToken, credentials, pending, profile, syntheticToken } from '../auth/auth-test-helpers'
 import { eventFixture } from '../events/event-test-fixtures'
 import type { TicketEvent } from '../events/event-types'
 import { AppRoutes } from '../routes/AppRoutes'
@@ -43,7 +43,7 @@ beforeEach(() => {
       const { email } = await sent.json()
       const role = email === profile.email ? 'ADMIN' : 'USER'
       return Response.json({
-        ...profile, email, role, accessToken: role === 'ADMIN' ? accessToken : 'synthetic-user-token',
+        ...profile, email, role, accessToken: role === 'ADMIN' ? accessToken : syntheticToken(undefined, 'customer-fixture'),
       })
     }
     if (sent.method === 'GET') {

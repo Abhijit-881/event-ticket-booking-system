@@ -4,7 +4,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthProvider'
 import { useAuth } from '../auth/auth-context'
-import { accessToken, credentials, pending, profile } from '../auth/auth-test-helpers'
+import { accessToken, credentials, pending, profile, syntheticToken } from '../auth/auth-test-helpers'
 import { eventFixture } from '../events/event-test-fixtures'
 import type { TicketEvent } from '../events/event-types'
 import { AppRoutes } from '../routes/AppRoutes'
@@ -25,7 +25,7 @@ const booking = {
   createdAt: now,
   updatedAt: now,
 }
-const otherToken = 'other-synthetic-access-token'
+const otherToken = syntheticToken(undefined, 'other-fixture')
 const diagnostics = 'Synthetic private diagnostic'
 const detailPath = (id = event.id) => '/api/v1/events/' + id
 const detailRoute = (id = event.id) => '/events/' + id
@@ -390,6 +390,9 @@ describe('booking failure and stale response handling', () => {
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /log out/i })))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Seed second session' })))
+    details.mockResolvedValueOnce(Response.json(event))
+    await act(async () => fireEvent.click(screen.getByRole('link', { name: 'Return to the original event' })))
+    expect(await main().findByRole('heading', { name: event.name, level: 1 })).toBeVisible()
     await act(async () => response.resolve(Response.json(booking, { status: 201 })))
 
     expect(currentPath()).toHaveTextContent(detailRoute())

@@ -17,7 +17,7 @@ The React and TypeScript application lives in `apps/web`. Vite starts the develo
 
 | Path | Access | Behavior |
 | --- | --- | --- |
-| `/` | Anyone | Redirects to `/events`, which requires sign-in |
+| `/` | Anyone | Opens the matching dashboard after sign-in |
 | `/register` | Public | Creates a regular user and returns to login |
 | `/login` | Public | Signs in and returns to an approved internal destination or `/events` |
 | `/events` | Signed in | Lists upcoming events and supports filtering and pagination |
@@ -31,7 +31,9 @@ The React and TypeScript application lives in `apps/web`. Vite starts the develo
 
 ## Authentication and HTTP
 
-React Context provides the current user, access token, and login, logout, and authenticated request functions. One app-wide session fits Context without a separate state library. The JWT stays in memory. Reloading the page clears it and requires sign-in again. There is no refresh-token endpoint or automatic token refresh.
+React Context provides the current user, access token, and login, logout, and authenticated request functions. One app-wide session fits Context without a separate state library. The app stores only the access JWT in `sessionStorage`. On reload it verifies the token with `GET /api/v1/auth/me` and takes the user and role from that response before rendering protected content. A valid session keeps the current route. A temporary verification failure keeps protected content hidden and offers a retry. Explicit logout clears the token and opens the portal login without a saved return destination. The next sign-in opens the matching dashboard, while safe protected deep links can still return to their destination.
+
+Scripts running on the frontend origin can read `sessionStorage`. An XSS vulnerability could expose the bearer token. The application retains no password or profile in storage and does not extend the JWT expiry or renew it automatically. Client logout removes the local token. A copied token can still be used until its original expiry if the API accepts it.
 
 Route guards and navigation use the session role. Login checks the original return URL before matching its path against approved routes. Valid trailing slashes, query strings, and fragments are preserved. External and malformed destinations fall back to `/events`. Backend guards enforce authorization independently of the frontend.
 

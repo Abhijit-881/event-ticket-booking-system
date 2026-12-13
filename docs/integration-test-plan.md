@@ -35,7 +35,7 @@ Prisma applied the three committed User, Event, and Booking migrations, reported
 - Ticket price writes use a bounded JSON number, and persisted price and total responses are decimal strings. Expected outcomes should be compared as exact values. A later event price change must preserve the earlier booking snapshot.
 - The backend locks the event row for purchase, cancellation, and capacity changes. The frontend handles conflict statuses and uncertain results, and PostgreSQL governs seat counts and booking ownership. Aborted browser requests can still have committed server-side. Check history or refresh inventory before retrying.
 - No blocking implementation defect was reproduced in Task 7.1. Admin provisioning is a configuration constraint for subsequent stages. The bootstrap CLI accepts the development database name or its guarded test path, so it cannot create an admin in the dedicated integration database. Agree on a fixture-provisioning method scoped to this isolated database before admin scenarios. Public registration always creates a regular user.
-- The Nest dev command listens on a wildcard interface. The smoke used loopback only. Keep the development service off exposed networks. In-memory JWT sessions require sign-in on browser refresh. Persistent duplicate-purchase prevention across reloads remains a Phase 7.6 review item.
+- The Nest dev command listens on a wildcard interface. The smoke used loopback only. Keep the development service off exposed networks. Browser refresh restores valid tab sessions through the authenticated profile endpoint. Persistent duplicate-purchase prevention across reloads remains a Phase 7.6 review item.
 
 ## Phase 7 test matrix
 
@@ -43,7 +43,7 @@ Use fresh per-run synthetic email addresses at `example.invalid` and event codes
 
 | Stage | Scenarios and synthetic data | Expected HTTP responses | Database and UI acceptance |
 | --- | --- | --- | --- |
-| **7.2 Authentication** | Register two regular users, repeat one email, test invalid and valid login, then check logout, refresh, and trailing-slash return. Use separate browser sessions. | Register `201`, duplicate `409`, invalid credentials `401`, valid login `200`, protected read after logout `401` when requested without a token. | Each unique registration creates one USER with a bcrypt hash and no leaked password field. Navigation reflects the session, valid return paths survive login, and reload or logout clears access. |
+| **7.2 Authentication** | Register two regular users, repeat one email, test invalid and valid login, then check logout, refresh, and trailing-slash return. Use separate browser sessions. | Register `201`, duplicate `409`, invalid credentials `401`, valid login `200`, protected read after logout `401` when requested without a token. | Each unique registration creates one USER with a bcrypt hash and no leaked password field. Navigation reflects the session, valid return paths survive login, reload retains a verified session, and logout clears access and return state. |
 | **7.3 Discovery and booking** | Provision a future concert with 10 seats at 19.95, a past event, and an offset timestamp near UTC midnight. Exercise combined filters, pagination, detail, and a two-ticket purchase. | List, search, and detail `200`, malformed filter `400`, book `201`, over-capacity or started-event purchase `409`. | Upcoming list excludes past events. Filters and UTC display match stored dates. Exactly one confirmed booking stores price 19.95 and total 39.90, leaving eight available seats. The UI shows the code and refreshed inventory. |
 | **7.4 History and cancellation** | Use the confirmed two-ticket booking and a second regular user. Check visibility, cancel as owner, retry, and exercise a booking for a started event. | History `200`, first cancellation `200`, owner retry and started-event conflict `409`, foreign booking `404`. | The owner's history retains the cancelled booking and exact stored values. Only the first cancellation restores two seats. The second user cannot see or cancel the booking. |
 | **7.5 Admin workflows** | Use an approved integration ADMIN fixture and a regular-user control. Create and fully edit an event, add seats to a partially booked event, delete an unreferenced event, and attempt deletion with booking history. | Create `201`, edit and add seats `200`, delete `204`, referenced delete or duplicate code `409`, regular-user write `403`. | Added capacity increases total and available seats by the same amount. Edits cannot undercut unavailable seats. Referenced data remains intact. UI management actions and success or conflict messages match the API. |
@@ -68,14 +68,15 @@ if ($env:NODE_ENV -cne 'development' -or $target.Scheme -cne 'postgresql' -or
     $target.Query -cne '?schema=public') {
   throw 'Invalid integration target'
 }
+$env:CORS_ALLOWED_ORIGINS = 'http://127.0.0.1:5173'
 pnpm dev:api
 ```
 
 In a separate PowerShell session:
 
 ```powershell
-$env:VITE_API_BASE_URL = 'http://localhost:3000'
-pnpm dev:web --host localhost --port 5173 --strictPort
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:3000'
+pnpm dev:web --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 The integration database and both running processes were retained for the next task. The profile and temporary logs stay outside Git. This setup verified a rejected login without creating persistent fixtures. Successful authentication and feature workflows remain to be tested in the stages above.

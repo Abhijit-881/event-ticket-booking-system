@@ -110,6 +110,16 @@ it('clears the running session and stored token when the JWT expires', async () 
   expect(sessionStorage.getItem(storageKey)).toBeNull()
 })
 
+it('does not revive protected state when Back restores a document cached before logout', async () => {
+  mockedRequest.mockResolvedValueOnce({ ...profile, accessToken })
+  const { result } = renderSession()
+  await act(async () => result.current.login(credentials))
+  expect(result.current.isAuthenticated).toBe(true)
+  sessionStorage.removeItem(storageKey)
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  expect(result.current.isAuthenticated).toBe(false)
+})
+
 it('does not restore an authenticated session when a login response arrives after logout', async () => {
   const delayed = pending<unknown>()
   mockedRequest.mockReturnValueOnce(delayed.promise)

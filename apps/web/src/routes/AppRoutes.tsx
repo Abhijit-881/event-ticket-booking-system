@@ -45,12 +45,12 @@ export function AppRoutes() {
   return (
     <AppLayout header={<AppNavigation />} portal={portal}>
       <Routes key={pathname}>
-        <Route path="/" element={<Navigate to="/events" replace />} />
         <Route path="/login" element={<AuthPage />} />
         <Route path="/admin/login" element={<AuthPage mode="admin" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/events/:id" element={<EventDetailsPage />} />
         <Route element={<RequireAuth />}>
+          <Route path="/" element={<Navigate to={user?.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />} />
           <Route path="/dashboard" element={<CustomerDashboard />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/bookings" element={<MyBookingsPage />} />

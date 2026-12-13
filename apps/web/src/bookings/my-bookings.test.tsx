@@ -4,7 +4,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthProvider'
 import { useAuth, type AuthUser } from '../auth/auth-context'
-import { accessToken, credentials, pending, profile } from '../auth/auth-test-helpers'
+import { accessToken, credentials, pending, profile, syntheticToken } from '../auth/auth-test-helpers'
 import { eventFixture } from '../events/event-test-fixtures'
 import { AppRoutes } from '../routes/AppRoutes'
 import type { Booking } from './booking-types'
@@ -41,7 +41,7 @@ const otherUser: AuthUser = {
   ...profile, id: 'f651911e-77a4-40bd-843c-ea64d79d2aeb',
   name: 'Second Reviewer', email: 'second@example.invalid', role: 'ADMIN',
 }
-const secondToken = 'second-synthetic-access-token'
+const secondToken = syntheticToken(undefined, 'second-fixture')
 const detailRoute = '/events/' + event.id
 const historyPath = '/api/bookings/me'
 const cancelPath = '/api/bookings/' + record.id + '/cancel'

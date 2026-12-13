@@ -55,7 +55,7 @@ The routing production refactor `5c6796dfddd46202fd908d018606f6f3b5ebf7e9` `refa
 
 ## Known limitations
 
-- Tokens are held in memory. A full reload requires sign-in again. There is no refresh-token endpoint.
+- A full reload restores the tab’s JWT through the authenticated profile endpoint while it is valid. There is no automatic token renewal.
 - The admin dashboard uses the existing upcoming-events endpoint.
 - Persistent duplicate-purchase prevention across reloads is not implemented. When the outcome of a mutation is uncertain, verify the current booking or inventory state before retrying.
 - Frontend verification used mocked API responses. Real frontend–backend integration remains a Phase 7 check.

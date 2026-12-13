@@ -8,7 +8,7 @@ const { existsSync, writeFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { after, before, test } = require('node:test')
 const { setTimeout: delay } = require('node:timers/promises')
-const { apiDirectory, apiOrigin, check, openIntegrationDatabase, readProfile, request: response, verifiedWrite: writeToIntegration } = require('./target.cjs')
+const { apiDirectory, apiOrigin, webOrigin, check, openIntegrationDatabase, readProfile, request: response, verifiedWrite: writeToIntegration } = require('./target.cjs')
 const { openBrowser, BrowserTestError } = require('./chrome.cjs')
 
 process.env.TS_NODE_PROJECT = resolve(apiDirectory, 'tsconfig.json')
@@ -35,7 +35,7 @@ const escalation = fixture('Role')
 const wrongPassword = randomBytes(24).toString('hex')
 const sensitive = [user, admin, temporary, missing, invalid, escalation].map(entry => entry.password).concat(wrongPassword)
 const tokens = []
-let browser, db, connected, userToken, adminToken, userId, adminId, failed, firstRegistration
+let browser, db, connected, userToken, adminToken, userId, adminId, failed, firstRegistration, firstLogin
 
 function scenario(name, verify) {
   void test(name, { timeout: 90_000 }, async () => {
@@ -58,6 +58,7 @@ async function provision(entry, role) {
 }
 
 async function submit(values, path) {
+  if (path === '/api/auth/login') firstLogin ??= Date.now()
   const marker = browser.network.length
   await browser.evaluate('Object.entries(' + JSON.stringify(values) + ').forEach(([key,value])=>{document.querySelector("input[name="+key+"]").value=value});document.querySelector("main form").requestSubmit()')
   let record
@@ -78,6 +79,13 @@ function feedback(value) {
 
 function click(selector) {
   return browser.evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()')
+}
+
+async function logOut(loginHeading) {
+  await browser.evaluate('[...document.querySelectorAll(\'nav[aria-label="Primary navigation"] button\')].find(b=>b.textContent==="Log out").click()')
+  await heading(loginHeading)
+  check(await browser.evaluate('!sessionStorage.getItem("incubyte.accessToken")'), 'Logout left a stored token')
+  check(await browser.evaluate('!history.state?.usr?.from'), 'Logout left a saved destination')
 }
 
 async function waitForAuthRead(marker, path, status) {
@@ -214,6 +222,10 @@ scenario('real USER login preserves a trailing slash, query, and fragment and se
   const identity = await valid.json()
   noPassword(identity)
   check(identity.id === userId, 'Valid JWT did not identify the registered user')
+  const restore = browser.network.length
+  await browser.reload('My bookings')
+  await waitForAuthRead(restore, '/api/v1/auth/me', 200)
+  check(await browser.evaluate('location.pathname+location.search+location.hash === ' + JSON.stringify(destination)), 'Reload moved the customer off the authorized route')
 })
 
 scenario('invalid and expired JWTs return 401 and USER admin operations return 403 without ending the session', async () => {
@@ -223,7 +235,7 @@ scenario('invalid and expired JWTs return 401 and USER admin operations return 4
     'Integration signing configuration did not match the running API')
   assert.equal((await response('/api/v1/auth/me', 'GET', undefined, expiredToken(userId))).status, 401)
   assert.equal((await response('/api/v1/admin/me', 'GET', undefined, userToken)).status, 403)
-  const deniedWrite = await browser.evaluate('fetch("http://localhost:3000/api/events", {method:"POST", headers:{"Content-Type":"application/json", Authorization:' +
+  const deniedWrite = await browser.evaluate('fetch(' + JSON.stringify(apiOrigin + '/api/events') + ', {method:"POST", headers:{"Content-Type":"application/json", Authorization:' +
     JSON.stringify('Bearer ' + userToken) + '}, body:"{}"}).then(r=>r.status)')
   assert.equal(deniedWrite, 403)
   await browser.evaluate('history.pushState(history.state, "", "/admin"); dispatchEvent(new PopStateEvent("popstate", {state:history.state}))')
@@ -246,7 +258,7 @@ scenario('unsafe return falls back and a real protected 401 clears a revoked USE
   await browser.open('/login', 'Customer Login', { from: '//unapproved.example.invalid/path' })
   const body = await login(temporary)
   await heading('Customer dashboard')
-  check(await browser.evaluate('location.origin==="http://localhost:5173" && location.pathname==="/dashboard"'), 'Unsafe return escaped the approved destination')
+  check(await browser.evaluate('location.origin===' + JSON.stringify(webOrigin) + ' && location.pathname==="/dashboard"'), 'Unsafe return escaped the approved destination')
   const marker = browser.network.length
   await verifiedWrite((tx) => tx.user.delete({ where: { id: body.id, email: temporary.email }, select: { id: true } }))
   await click('nav[aria-label="Primary navigation"] a[href="/bookings"]')
@@ -255,7 +267,7 @@ scenario('unsafe return falls back and a real protected 401 clears a revoked USE
   check(await browser.evaluate('!document.querySelector(\'nav[aria-label="Primary navigation"] a[href="/bookings"]\')'), 'Revoked session still exposes authenticated navigation')
 })
 
-scenario('ADMIN can sign in and access guarded routes while JWT storage stays ephemeral', async () => {
+scenario('ADMIN can sign in and refresh a guarded route using only a tab-scoped token', async () => {
   const result = await provision(admin, 'ADMIN')
   adminId = result.id
   const stored = await db.user.findUnique({ where: { id: adminId } })
@@ -273,8 +285,10 @@ scenario('ADMIN can sign in and access guarded routes while JWT storage stays ep
   check(await browser.evaluate('Boolean(document.querySelector(\'nav[aria-label="Primary navigation"] a[href="/admin"]\'))'), 'ADMIN link missing')
   await click('main a[href="/admin/events/new"]')
   await heading('Create event')
-  check(await browser.evaluate('localStorage.length===0 && sessionStorage.length===0 && document.cookie===""'), 'Unexpected browser credential storage')
-  await browser.open('/admin', 'Admin Login')
+  check(await browser.evaluate('!localStorage.length && !document.cookie && sessionStorage.length===1 && sessionStorage.getItem("incubyte.accessToken")===' + JSON.stringify(adminToken)), 'Browser stored more than the signed-in token')
+  const restore = browser.network.length
+  await browser.reload('Create event')
+  await waitForAuthRead(restore, '/api/v1/auth/me', 200)
 })
 
 scenario('public registration cannot assign ADMIN and the browser did not log credentials or tokens', async () => {
@@ -290,4 +304,31 @@ scenario('public registration cannot assign ADMIN and the browser did not log cr
     (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error')), 'Unexpected browser application error')
   const logs = JSON.stringify(browser.messages)
   check(![...sensitive, ...tokens].some((value) => logs.includes(value)), 'Sensitive authentication data appeared in browser diagnostics')
+})
+
+scenario('explicit logout and browser Back keep old pages protected and both portals sign back in to their dashboards', async () => {
+  await delay(Math.max(0, firstLogin + Number(settings.AUTH_RATE_LIMIT_WINDOW_SECONDS) * 1000 + 500 - Date.now()))
+  await click('nav[aria-label="Primary navigation"] a[href="/admin/events"]')
+  await heading('Manage Events')
+  await logOut('Admin Login')
+  await browser.evaluate('new Promise(resolve => { addEventListener("popstate", () => resolve(), {once:true}); history.back() })')
+  await heading('Admin Login')
+  check(await browser.evaluate('!history.state?.usr?.from'), 'Browser Back recreated a stale admin destination')
+  await login(admin)
+  await heading('Admin dashboard')
+  await logOut('Admin Login')
+  await browser.open('/login', 'Customer Login')
+  await login(user)
+  await heading('Customer dashboard')
+  await click('nav[aria-label="Primary navigation"] a[href="/bookings"]')
+  await heading('My bookings')
+  await click('nav[aria-label="Primary navigation"] a[href="/account"]')
+  await heading('My Account')
+  await logOut('Customer Login')
+  await browser.evaluate('new Promise(resolve => { addEventListener("popstate", () => resolve(), {once:true}); history.back() })')
+  await heading('Customer Login')
+  check(await browser.evaluate('!history.state?.usr?.from'), 'Browser Back recreated a stale customer destination')
+  await login(user)
+  await heading('Customer dashboard')
+  await logOut('Customer Login')
 })

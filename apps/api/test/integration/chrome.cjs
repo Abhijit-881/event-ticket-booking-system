@@ -3,6 +3,7 @@ const { mkdtemp, readFile, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { apiOrigin, webOrigin } = require('./target.cjs')
 
 class BrowserTestError extends Error {}
 
@@ -52,7 +53,7 @@ async function openBrowser() {
         settle(error ? new Error('Chrome DevTools command failed') : null, result)
       } else if (method === 'Runtime.consoleAPICalled' || method === 'Runtime.exceptionThrown' || method === 'Log.entryAdded') {
         messages.push({ method, params })
-      } else if (method === 'Network.requestWillBeSent' && params.request.url.startsWith('http://localhost:3000/')) {
+      } else if (method === 'Network.requestWillBeSent' && params.request.url.startsWith(apiOrigin + '/')) {
         const { url, method: verb, headers } = params.request
         const bearer = Object.entries(headers).some(([key, value]) => key.toLowerCase() === 'authorization' && /^Bearer \S+$/.test(value))
         const record = { id: params.requestId, url, verb, bearer, hasBody: params.request.hasPostData === true || Boolean(params.request.postData) }
@@ -118,7 +119,7 @@ async function openBrowser() {
       },
       async open(path, heading, state) {
         await evaluate('window.integrationOldDocument = true')
-        await send('Page.navigate', { url: 'http://localhost:5173' + path })
+        await send('Page.navigate', { url: webOrigin + path })
         const ready = '!window.integrationOldDocument && document.querySelector("main h1")?.textContent === ' + JSON.stringify(heading)
         await until(() => evaluate(ready), 'Expected page heading did not render: ' + heading)
         if (state) {
@@ -126,6 +127,12 @@ async function openBrowser() {
           await send('Page.reload')
           await until(() => evaluate(ready), 'Expected page heading did not render after reload')
         }
+      },
+      async reload(heading) {
+        await evaluate('window.integrationOldDocument = true')
+        await send('Page.reload')
+        const ready = '!window.integrationOldDocument && document.querySelector("main h1")?.textContent === ' + JSON.stringify(heading)
+        await until(() => evaluate(ready), 'Expected page heading did not render after reload: ' + heading)
       },
       async body(record) {
         const result = await send('Network.getResponseBody', { requestId: record.id })
@@ -137,7 +144,7 @@ async function openBrowser() {
           if (event.request.method === verb && !paused) paused = event.requestId
           else void send('Fetch.continueResponse', { requestId: event.requestId }).catch(() => {})
         }
-        await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:3000' + path, requestStage: 'Response' }] })
+        await send('Fetch.enable', { patterns: [{ urlPattern: apiOrigin + path, requestStage: 'Response' }] })
         return {
           wait: () => until(async () => Boolean(paused), 'Expected real HTTP response was not held'),
           async release({ disconnect = false } = {}) {
