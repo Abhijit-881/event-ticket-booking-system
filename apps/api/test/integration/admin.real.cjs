@@ -15,7 +15,7 @@ const list = '/api/events'
 let db, browser, initial, adminToken, created, savedBooking
 
 function scenario(name, run) {
-  test(name, { timeout: 35_000 }, async () => {
+  void test(name, { timeout: 35_000 }, async () => {
     try { await run() } catch (error) {
       if (error?.code === 'ERR_ASSERTION' || error instanceof BrowserTestError) throw error
       throw Error('Integration scenario did not complete: ' + name)

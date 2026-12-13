@@ -30,7 +30,7 @@ let browser, db, adminToken, userToken, failed, confirmed
 const retainedId = profile.INTEGRATION_BOOKING_EVENT_ID
 
 function scenario(name, runScenario) {
-  test(name, { timeout: 30_000 }, async () => {
+  void test(name, { timeout: 30_000 }, async () => {
     try { await runScenario() } catch (error) {
       failed = true
       if (error?.code === 'ERR_ASSERTION' || error instanceof BrowserTestError) throw error

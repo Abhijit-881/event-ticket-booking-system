@@ -38,7 +38,7 @@ const tokens = []
 let browser, db, connected, userToken, adminToken, userId, adminId, failed, firstRegistration
 
 function scenario(name, verify) {
-  test(name, { timeout: 90_000 }, async () => {
+  void test(name, { timeout: 90_000 }, async () => {
     try {
       await verify()
     } catch (error) {

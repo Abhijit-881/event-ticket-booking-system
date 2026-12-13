@@ -27,7 +27,7 @@ const displayDate = new Intl.DateTimeFormat('en-US', {
 })
 
 function scenario(name, run) {
-  test(name, { timeout: 45_000 }, async () => {
+  void test(name, { timeout: 45_000 }, async () => {
     try { await run() } catch (error) {
       failed = true
       if (error?.code === 'ERR_ASSERTION' || error instanceof BrowserTestError) throw error
