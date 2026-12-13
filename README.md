@@ -1,153 +1,123 @@
 # TicketFlow — Event Ticket Booking System
 
-[![CI](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml)
-
 **Discover. Book. Experience.**
 
-TicketFlow is a full-stack ticket booking application built for Incubyte’s Event Ticket Booking System TDD kata. Customers discover events and manage their tickets. Administrators manage events and inventory.
+TicketFlow is a full-stack ticket booking application built for the Incubyte Software Craftsperson Apprentice TDD assessment. Customers find events and manage their bookings. Administrators manage events and seat inventory.
 
-[Live application](https://incubyte-ticket-booking.vercel.app) · [API health](https://incubyte-ticket-booking-api.onrender.com/) · [Public repository](https://github.com/Abhijit-881/event-ticket-booking-system) · [Final verification](docs/submission-verification.md)
+## Live demo and test credentials
+
+[Live application](https://incubyte-ticket-booking.vercel.app) · [API health](https://incubyte-ticket-booking-api.onrender.com/)
+
+| Role | Live access |
+| --- | --- |
+| Customer | [Register](https://incubyte-ticket-booking.vercel.app/register) and use [Customer Login](https://incubyte-ticket-booking.vercel.app/login). |
+| Administrator | Use [Admin Login](https://incubyte-ticket-booking.vercel.app/admin/login) with private access arranged through the assessment submitter. |
+
+The live deployment uses a persistent database. Admin access grants permission to modify live event data. The [local demo setup](#local-demo-accounts) provides both roles in a disposable database. Render Free can take a short while to wake after inactivity.
+
+## Screenshots
+
+| Customer login | Explore events |
+| --- | --- |
+| ![Holographic customer login](docs/screenshots/login-desktop.png) | ![Event cards with booking controls](docs/screenshots/explore-events-desktop.png) |
+| **My Bookings** | **Admin dashboard** |
+| ![Customer booking history](docs/screenshots/my-bookings-desktop.png) | ![Administrator dashboard](docs/screenshots/admin-dashboard-desktop.png) |
+
+The [complete desktop and mobile gallery](docs/premium-redesign.md) uses synthetic data and describes how the screenshots were captured.
 
 ## Features
 
-| Customer portal | Administrator portal |
+| Customer | Administrator |
 | --- | --- |
-| Register and sign in. Open the dashboard or resume an approved deep link. | Sign in at `/admin/login` and open the Admin Dashboard. Public registration assigns only the customer role. |
-| Browse upcoming events, search by name, venue, category, date and price, and open event details. | Create, edit, and delete eligible events. Events referenced by bookings retain their history. |
-| Choose **Book** on an event card to open ticket selection, review the total, and reserve seats. The card disables booking when the event sells out or starts. | Increase capacity and available seats together. The shared event editor shows schedules in IST and sends UTC instants to the API. |
-| View confirmed or cancelled bookings, cancel an eligible booking before its event starts, and view the account profile. | Inspect inventory and account information. Administrative writes require the backend’s `ADMIN` role. |
+| Register, sign in, and manage account access. | Sign in through a separate administrator portal. |
+| Browse upcoming events and filter by name, venue, category, date, or price. | Create, edit, and delete eligible events. Events with booking records retain their history. |
+| Book available tickets and review the price before confirming. Cards disable booking when an event is sold out or has started. | Increase total capacity and available seats together, and review event inventory. |
+| View booking history and cancel an eligible booking before the event starts. | Use a shared event editor with an IST schedule picker. |
 
-## Architecture and repository
+Both portals support mobile and desktop layouts. Synchronized purchases cannot oversell an event. Cancellation restores a booking’s seats once.
 
-React 19, TypeScript, Vite, React Router, and Tailwind CSS v4 provide the SPA. A shared Fetch client talks to the NestJS 11 API using JSON and bearer JWTs. The API uses Prisma 6.19 and PostgreSQL 17. PostgreSQL row locks and transactions keep seat inventory and booking changes consistent. Stored price snapshots and totals use database decimals.
+## Tech stack
 
-| Path | Contents |
-| --- | --- |
-| `apps/web/` | SPA, authentication, customer and admin pages, Vitest and React Testing Library |
-| `apps/api/src/` | REST API, role guards, event and booking services, local admin CLI, Jest unit tests |
-| `apps/api/prisma/` | PostgreSQL schema and three committed migrations |
-| `apps/api/test/` | Supertest E2E tests, guarded PostgreSQL fixtures and real Chrome suites |
-| `.github/workflows/ci.yml` | Backend, frontend, required CI gate, and production deployment |
-| `docs/` | Setup, API reference, test reports, architecture, and screenshots |
-| `prompts/` | AI conversation archive index and verification notes |
+| Technology | Purpose | Selection |
+| --- | --- | --- |
+| React 19.3.1 and TypeScript 6.0.3 (web), 5.9.3 (API) | SPA and typed application code | Component reuse and contract checking |
+| Tailwind CSS 4.3.5 | Responsive styling | Shared design tokens and layout utilities |
+| NestJS 11.2.12 | REST API | Modules, guards, and request validation |
+| PostgreSQL 17 and Prisma 6.19.0 | Persistence and migrations | Transactions, row locks, exact decimals, and typed database access |
+| JWT via `@nestjs/jwt` 11.0.2 | Bearer authentication | Expiring API sessions with server-side role checks |
+| Jest 30.5.2 and Supertest 7.2.1 | API unit and E2E tests | Service checks and HTTP tests against disposable PostgreSQL |
+| Vitest 5.1.2 and React Testing Library 16.3.3 | Frontend tests | Vite integration and accessible, observable assertions |
+| GitHub Actions | CI and deployment | Gates production on both backend and frontend checks |
+| Vercel, Render, and Neon | SPA, API, and PostgreSQL hosting | SPA routing, managed Node hosting, and managed PostgreSQL |
 
-[Backend and database architecture](docs/backend-architecture.md) · [Frontend architecture](docs/frontend-architecture.md)
+## Setup and run
 
-## Run locally
-
-### 1. Install prerequisites and prepare PostgreSQL
-
-Use **Node.js 24.21.0**, **pnpm 10.34.5**, **PostgreSQL 17** listening locally on **port 5433**, and PowerShell. Enable the pinned pnpm through Corepack if needed. Run the commands from the repository root.
+Use PowerShell, **Node.js 24.21.0**, **pnpm 10.34.5**, and **PostgreSQL 17** on loopback port **5433**. If you use Corepack to manage pnpm, run `corepack enable` once.
 
 ```powershell
-corepack enable
+git clone https://github.com/Abhijit-881/event-ticket-booking-system.git
+Set-Location event-ticket-booking-system
 pnpm install --frozen-lockfile
-if (!(Test-Path apps/api/.env)) { Copy-Item apps/api/.env.example apps/api/.env }
-if (!(Test-Path apps/web/.env)) { Copy-Item apps/web/.env.example apps/web/.env }
-```
-
-On a fresh local PostgreSQL install, connect to the `postgres` maintenance database as a local administrator and create the application role and databases. Use an existing equivalent role or database if already configured.
-
-```powershell
+Copy-Item apps/api/.env.example apps/api/.env
+Copy-Item apps/web/.env.example apps/web/.env
 psql -h 127.0.0.1 -p 5433 -U postgres -d postgres
 ```
+
+On a fresh local cluster, run the following in `psql`. Choose a private database password when prompted.
 
 ```sql
 CREATE ROLE ticket_app LOGIN;
 \password ticket_app
 CREATE DATABASE event_ticket_booking OWNER ticket_app;
 CREATE DATABASE event_ticket_booking_test OWNER ticket_app;
+\q
 ```
 
-### 2. Configure the API and frontend
-
-Edit the ignored `apps/api/.env`. Replace the URL password placeholder with your local role password, percent-encoding reserved URL characters. Replace the JWT placeholder with a freshly generated secret of at least 32 bytes. Keep these values private.
-
-```dotenv
-DATABASE_URL="postgresql://ticket_app:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:5433/event_ticket_booking?schema=public"
-TEST_DATABASE_URL="postgresql://ticket_app:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:5433/event_ticket_booking_test?schema=public"
-JWT_SECRET=REPLACE_WITH_FRESH_32_BYTE_OR_LONGER_SECRET
-JWT_EXPIRES_IN_SECONDS=900
-CORS_ALLOWED_ORIGINS=http://localhost:5173
-CORS_ALLOW_CREDENTIALS=false
-```
-
-Set `VITE_API_BASE_URL=http://localhost:3000` in `apps/web/.env`. Vite embeds this public origin at build time. Use an exact origin with no API path.
-
-### 3. Apply migrations and start both apps
-
-In a development shell, keep `NODE_ENV` unset or set it to `development`. Verify that `DATABASE_URL` points to the local development database before applying the migrations.
+Configure the ignored API env file from its template. The frontend template already points to `http://localhost:3000`.
 
 ```powershell
+$databasePassword = Read-Host 'Local ticket_app password' -AsSecureString
+try {
+  $uriPassword = [Uri]::EscapeDataString([System.Net.NetworkCredential]::new('', $databasePassword).Password)
+  $jwtSecret = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+  $apiEnv = (Get-Content -Raw apps/api/.env.example).Replace('USER:PASSWORD', 'ticket_app:' + $uriPassword).Replace('@localhost:5433', '@127.0.0.1:5433').Replace('JWT_SECRET=', 'JWT_SECRET=' + $jwtSecret)
+  [IO.File]::WriteAllText((Join-Path (Get-Location) 'apps/api/.env'), $apiEnv, [Text.UTF8Encoding]::new($false))
+} finally {
+  $databasePassword.Dispose()
+  Remove-Variable uriPassword,jwtSecret,apiEnv -ErrorAction SilentlyContinue
+}
+$env:NODE_ENV = 'development'
+Remove-Item Env:DATABASE_URL,Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
 pnpm --filter api exec prisma generate
 pnpm --filter api exec prisma migrate deploy
 pnpm dev:api
 ```
 
-In a second shell:
+From the repository root in a second terminal, run `pnpm dev:web`. For environment options, existing databases, and troubleshooting, see [backend setup](docs/backend-setup.md).
+
+### Local demo accounts
+
+These public example passwords are for a fresh, disposable **local** database only. Run the following from a third terminal after the API starts. The bootstrap CLI creates the first admin and refuses to add another to a database that already has one.
 
 ```powershell
-pnpm dev:web
+$env:NODE_ENV = 'development'
+Remove-Item Env:DATABASE_URL,Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+@{ name = 'Reviewer Admin'; email = 'reviewer.admin@example.com'; password = 'TicketFlow-Local-Admin-42!' } |
+  ConvertTo-Json -Compress | pnpm --filter api bootstrap:admin --confirm
+$customer = @{ name = 'Reviewer Customer'; email = 'reviewer.customer@example.com'; password = 'TicketFlow-Local-Customer-42!' }
+Invoke-RestMethod -Uri 'http://localhost:3000/api/auth/register' -Method Post -ContentType 'application/json' -Body ($customer | ConvertTo-Json -Compress) | Out-Null
 ```
 
-Open [Customer Login](http://localhost:5173/login), [Registration](http://localhost:5173/register), or [Admin Login](http://localhost:5173/admin/login). A healthy local API serves `GET /` at [http://localhost:3000/](http://localhost:3000/). [Detailed setup and troubleshooting](docs/backend-setup.md)
+| Local sign-in | Email | Local-only password |
+| --- | --- | --- |
+| [Customer Login](http://localhost:5173/login) | `reviewer.customer@example.com` | `TicketFlow-Local-Customer-42!` |
+| [Admin Login](http://localhost:5173/admin/login) | `reviewer.admin@example.com` | `TicketFlow-Local-Admin-42!` |
 
-### 4. Create the first local administrator
+Use separate browser profiles to compare dashboards. A fresh database starts with an empty event catalog. Create a sample event from the local Admin Dashboard to try booking.
 
-In a development shell, run the existing CLI against the migrated local database. It verifies the connected loopback database, refuses to create a second administrator, and reads credentials from stdin. Choose an unused email and a password of at least eight characters and at most 72 UTF-8 bytes.
+## Running tests
 
-```powershell
-$adminName = Read-Host 'Administrator name'
-$adminEmail = Read-Host 'Unused administrator email'
-$adminPassword = Read-Host 'New administrator password' -AsSecureString
-try {
-  @{
-    name = $adminName
-    email = $adminEmail
-    password = [System.Net.NetworkCredential]::new('', $adminPassword).Password
-  } | ConvertTo-Json -Compress | pnpm --filter api bootstrap:admin --confirm
-} finally {
-  $adminPassword.Dispose()
-}
-```
-
-Sign in at `/admin/login`. To compare the two portals, use separate browser profiles or a regular window and a private window. The CLI is limited to local development and explicitly guarded test schemas. Production administrator access is provisioned separately by an authorized operator.
-
-## API reference
-
-| Area | Main endpoints |
-| --- | --- |
-| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/v1/auth/me` |
-| Discovery | `GET /api/events`, `GET /api/events/search`, public detail at `GET /api/v1/events/:id` |
-| Bookings | `POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel` |
-| Administration | `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/:id/add-seats`, `GET /api/v1/admin/me` |
-
-Use the [complete API reference](docs/backend-api.md) for versioned aliases, bearer roles, example payloads, pagination and expected errors.
-
-## Screenshots
-
-Captured from the running application with synthetic data. The login, booking, and administrator screens use the guarded local integration database. The updated dashboard and Explore Events captures use a loopback mock API to show available and sold-out cards together.
-
-| Customer sign-in | Admin dashboard |
-| --- | --- |
-| [![Holographic customer sign-in](docs/screenshots/login-desktop.png)](docs/screenshots/login-desktop.png) | [![Admin dashboard](docs/screenshots/admin-dashboard-desktop.png)](docs/screenshots/admin-dashboard-desktop.png) |
-
-The [desktop and mobile gallery](docs/premium-redesign.md) includes registration, both dashboards, Explore Events, ticket selection, My Bookings, account profiles, admin login, event creation and editing, Manage Events, and Manage Seats.
-
-## Testing and TDD
-
-The branding release passed **852 automated tests** in hosted CI. The subsequent event-card change passed all **361 frontend tests**, including four new booking regressions. See the [final test report](docs/submission-verification.md) for the test counts by run, measured coverage, and production verification.
-
-Prepare the separate local test database before running E2E. In a new shell, set `NODE_ENV=test` so Prisma and the test harness use the guarded `TEST_DATABASE_URL`. Close that shell before restarting the development API.
-
-```powershell
-$env:NODE_ENV = 'test'
-pnpm --filter api exec prisma migrate deploy
-pnpm --filter api exec prisma validate
-pnpm test:e2e --runInBand
-```
-
-Run unit, coverage, and frontend checks from a regular shell:
+The [verified release run](https://github.com/Abhijit-881/event-ticket-booking-system/actions/runs/49130477736) passed **856 tests** (190 backend unit, 305 PostgreSQL E2E, 361 frontend), lint, type checks, Prisma validation, and both builds. Backend Jest **unit coverage** measured 56.29% statements, 52.57% branches, 58.71% functions, and 56.08% lines. Frontend and E2E coverage percentages were unmeasured. See the [detailed test report](docs/submission-verification.md).
 
 ```powershell
 pnpm test --runInBand
@@ -160,32 +130,77 @@ pnpm --filter web exec tsc -b --pretty false
 pnpm build
 ```
 
-The [integration test plan](docs/integration-test-plan.md) describes the dedicated Chrome and PostgreSQL setup. The [TDD history](docs/tdd-history.md) links representative RED, GREEN, and REFACTOR commits and identifies test-only regressions that passed when added.
+Use a separate terminal for the guarded local test database and close it before running the development API. The test harness validates `TEST_DATABASE_URL` and the connected database before mutations.
 
-## Deployment, security, and limitations
+```powershell
+$env:NODE_ENV = 'test'
+Remove-Item Env:DATABASE_URL,Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+pnpm --filter api exec prisma validate
+pnpm --filter api exec prisma migrate deploy
+pnpm test:e2e --runInBand
+```
 
-- GitHub Actions runs backend and frontend checks on pushes and pull requests. A successful **CI required** check gates production deployment from `main`. Render runs the API using Neon PostgreSQL, and Vercel serves the compiled SPA with deep-link support. GitHub deploys the tested SHA to both providers. Production migrations run separately. [CI/CD and deployment configuration](docs/ci.md)
-- Registration assigns `USER`, passwords are hashed with bcrypt, and the server checks the current database role on protected requests. CORS allows only configured origins. Authorization remains enforced by the API.
-- The frontend stores only the access JWT in tab-scoped `sessionStorage`. Reload verifies it with the backend before opening a protected route. Logout clears the token and any stale return destination. A same-origin script can read the stored token, so XSS could expose it. There is no automatic renewal or server-side logout revocation for a copied token.
-- Render’s free instance may cold-start after inactivity. Login and registration rate limits are per process and keyed to the direct socket peer, so multiple clients behind one proxy can share a budget.
-- The client blocks repeated submits while a purchase is in flight. After an uncertain response, check My Bookings before retrying. Duplicate-purchase prevention is scoped to the active frontend flow.
+## API documentation
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | Public | Create a customer account. |
+| POST | `/api/auth/login` | Public | Authenticate and return a bearer JWT. |
+| GET | `/api/events` | Bearer | List upcoming events. |
+| GET | `/api/events/search` | Bearer | Filter and paginate events. |
+| POST | `/api/events` | ADMIN | Create an event. |
+| PUT | `/api/events/:id` | ADMIN | Update an event. |
+| DELETE | `/api/events/:id` | ADMIN | Delete an event without booking records. |
+| POST | `/api/events/:id/add-seats` | ADMIN | Increase capacity and available seats. |
+| POST | `/api/events/:id/book` | Bearer | Book a whole number of tickets. |
+| GET | `/api/bookings/me` | Bearer | List the caller’s confirmed and cancelled bookings. |
+| POST | `/api/bookings/:id/cancel` | Bearer, booking owner | Cancel an eligible booking and restore seats. |
+
+[Full API reference](docs/backend-api.md) includes the versioned routes, event detail, payloads, status codes, and validation examples.
+
+## Project structure
+
+```text
+apps/api/src/       NestJS feature modules, guards, and local admin CLI
+apps/api/prisma/    PostgreSQL schema and recorded migrations
+apps/api/test/      HTTP, database, and browser integration tests
+apps/web/           React SPA and frontend tests
+.github/workflows/  CI and gated release workflow
+docs/               Setup, API reference, diagrams, test evidence, and screenshots
+prompts/            AI conversation archive and verification status
+```
+
+## TDD approach
+
+**RED** captures a missing behavior. **GREEN** supplies the smallest working change. **REFACTOR** improves the code while keeping the behavior tests passing.
+
+- **Atomic booking:** [RED](https://github.com/Abhijit-881/event-ticket-booking-system/commit/ca2fc96) exercised inventory and last-seat contention. [GREEN](https://github.com/Abhijit-881/event-ticket-booking-system/commit/6a19433) made purchase and seat deduction transactional.
+- **Mobile navigation:** [RED](https://github.com/Abhijit-881/event-ticket-booking-system/commit/28d5c0a), [GREEN](https://github.com/Abhijit-881/event-ticket-booking-system/commit/01c1d29), and [REFACTOR](https://github.com/Abhijit-881/event-ticket-booking-system/commit/5c6796d) trace the behavior and the later focus-management cleanup.
+- **Booking from cards:** [RED](https://github.com/Abhijit-881/event-ticket-booking-system/commit/8b81a04) captured missing card behavior. [GREEN](https://github.com/Abhijit-881/event-ticket-booking-system/commit/47a64ee) connected Book to the existing ticket form.
+
+Some early changes included tests and implementation in one commit. The [TDD history](docs/tdd-history.md) distinguishes those changes and passing regressions from failing-first commits.
+
+## Design decisions and trade-offs
+
+- **Backend and data.** NestJS keeps authentication, events, and bookings in feature modules. PostgreSQL enforces foreign keys and uniqueness. Purchases lock the event row before checking inventory and write both the booking and seat deduction in one transaction. Cancellation locks the same event row and atomically changes booking status and restores inventory. Price snapshots and totals use exact decimals.
+- **Trust and time.** The API validates input, derives booking ownership from the authenticated identity, and checks the current role for protected operations. Registration assigns `USER`. Event timestamps carry an explicit offset and serialize to UTC. The schedule editor and cards show IST. Booking and cancellation eligibility compare the stored instant with server time.
+- **Delivery.** GitHub Actions gates production on both test jobs, then requests deployment of the checked commit to Render and Vercel. Neon hosts PostgreSQL. Production migrations run as a separate operator action. [Deployment guide](docs/ci.md) · [Backend architecture](docs/backend-architecture.md) · [Frontend architecture](docs/frontend-architecture.md)
 
 ## My AI Usage
 
-| Tool | Actual contribution |
+| Tool | Contribution |
 | --- | --- |
-| ChatGPT | Helped analyze the assessment, plan the API and frontend architecture, divide the work into TDD stages, reason through defects and verification, and plan the production migration and deployment sequence. |
-| Codex | Inspected and implemented the application in the repository, wrote and ran tests, diagnosed local and hosted failures, handled authorized Git operations, built the deployment workflow, verified releases, and prepared documentation and browser screenshots. Codex-assisted ImageGen produced illustrative category artwork used by the frontend. |
-| Claude | Produced the authentication UI design reference and holographic login handoff under the earlier Eventora name. The handoff supplied the split-screen concept, Sora typography, ticket illustration, foil effects, JSX and CSS references, and a visual preview. Codex adapted the design to the existing authentication handlers, role checks, routes, and accessible form controls. |
+| ChatGPT | Helped analyze requirements, plan the architecture and TDD stages, reason through defects, and plan the migration and deployment. |
+| Codex | Implemented and refactored application code, wrote and ran tests, diagnosed local and hosted failures, handled authorized Git operations, and prepared deployment automation and documentation. Codex-assisted ImageGen produced category artwork. |
+| Claude | Supplied the holographic login UI design handoff. Codex integrated it with the existing authentication and accessibility behavior. |
 
-### Review and correction
+The assessment author set scope, approved staged work, reviewed the interface, and confirmed hosting settings and release status. AI sped up planning and repetitive verification. The Vercel project-root mismatch showed why configuration suggestions needed a real gated deployment check. The assessment author should confirm this reflection against their own experience before submission.
 
-Suggestions were checked against the original assessment, repository code, and runtime behavior. Test-first work kept failures and fixes visible, including password visibility by keyboard and authenticated session restoration. React tests checked observable UI behavior, PostgreSQL fixtures exercised rollback and concurrency, and Chrome checked real navigation. The Vercel rollout exposed a mismatch between the configured project root and the prebuilt artifact. The workflow and provider setup were corrected and verified through another gated run. A Render hook response shows acceptance of the request. Live release verification also required the provider’s status and deployment SHA.
+[Original AI conversation records and access gaps](prompts/README.md) · [Co-author and TDD evidence](docs/tdd-history.md). Later commits attribute Codex and ChatGPT separately. Earlier trailer formats vary in the preserved history.
 
-The project record shows that AI sped up planning, implementation, and repetitive verification. It also shows where independent checks mattered. Hosted settings and deployed versions needed provider evidence, and the test count alone says nothing about line coverage. The assessment author should confirm or add their personal reflection on how these tools affected their own workflow before submitting.
+## Assumptions and known limitations
 
-### Commit attribution and original records
-
-Later AI-assisted commits use separate Codex and ChatGPT `Co-authored-by` trailers with two blank lines before the trailers. Earlier commits contain variations, including single OpenAI tool trailers and formatting differences. The original history preserves these differences. See the [Git and TDD evidence](docs/tdd-history.md).
-
-The [AI conversation archive](prompts/README.md) preserves the supplied native share links and records reviewer access and session coverage gaps.
+- Free-tier cold starts can delay the first API response. Rate limits are process-local and keyed to the direct socket peer, so clients behind a shared proxy can share a budget. Distributed throttling and production monitoring are potential follow-ups.
+- The access JWT is stored in tab-scoped `sessionStorage` and revalidated on reload. Same-origin scripts can read it. Logout clears the local session, while a copied token remains usable until expiry.
+- If a booking response is lost, check My Bookings before retrying. The frontend prevents duplicate submissions within the active flow. A server-side idempotency key would cover retries across sessions.
+- The reported coverage measures backend unit tests. The [submission checklist](docs/submission-verification.md#submission-checklist) records remaining assessment evidence.
