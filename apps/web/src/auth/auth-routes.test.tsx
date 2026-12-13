@@ -35,6 +35,25 @@ async function fill(user: UserEvent, values: Record<string, string>) {
   }
 }
 
+it.each(['/login', '/admin/login'])('reveals and masks the password by keyboard on %s without submitting the form', async (route) => {
+  const { user } = renderAuth(route)
+  const password = screen.getByLabelText('Password')
+  await user.type(password, credentials.password)
+  expect(password).toHaveAttribute('type', 'password')
+
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Show password' })).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(password).toHaveAttribute('type', 'text')
+  expect(password).toHaveValue(credentials.password)
+
+  expect(screen.getByRole('button', { name: 'Hide password' })).toHaveFocus()
+  await user.keyboard(' ')
+  expect(password).toHaveAttribute('type', 'password')
+  expect(password).toHaveValue(credentials.password)
+  expect(mockedRequest).not.toHaveBeenCalled()
+})
+
 describe('registration', () => {
   const fields = { name: profile.name, ...credentials }
 
