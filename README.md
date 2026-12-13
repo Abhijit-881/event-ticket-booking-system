@@ -26,11 +26,18 @@ Use the setup guide to prepare PostgreSQL on port `5433`, configure the developm
 
 The frontend implements registration and login, event listing and search, ticket purchase, booking history and cancellation, and administrator event and seat management. Start it with `pnpm dev:web` after following the frontend setup guide.
 
-The backend report records **495 passing tests**. The frontend report records **307 passing tests**. The **802 reported passes** come from separate backend and frontend verification runs. Frontend tests used mocks, and live full-stack verification remains pending for Phase 7.
+## Full-stack acceptance
+
+The final local regression recorded **844 distinct passing tests** with zero failures or skips. This includes **190 backend unit tests**, **305 PostgreSQL E2E tests**, **309 frontend Vitest tests**, and **40 real Chrome integration tests**. The frontend unit and component tests use mocks. The live suites use the running API and an isolated PostgreSQL database.
+
+- [Integration test plan and safe local setup](docs/integration-test-plan.md)
+- [Final full-stack acceptance report](docs/integration-test-report.md)
+
+The standalone backend and frontend reports above document earlier runs at their stated commits.
 
 ## Submission status
 
-Application screenshots, final AI conversation exports, and final submission verification are pending.
+Deployment, CI/CD, application screenshots, final AI conversation exports, and final submission verification are pending.
 
 ## My AI Usage
 
