@@ -67,7 +67,7 @@ describe('Application routes', () => {
   })
 
   it.each([
-    ['/login', 'Log in'],
+    ['/login', 'Customer Login'],
     ['/register', 'Create account'],
     ['/events', 'Events'],
     ['/bookings', 'My bookings'],
@@ -130,10 +130,10 @@ describe('Shared navigation', () => {
     renderRoute('/events')
 
     const navigation = primaryNavigation()
-    expect(navigation.getByRole('link', { name: 'Events' })).toHaveAttribute(
+    expect(navigation.getByRole('link', { name: 'Explore Events' })).toHaveAttribute(
       'href', '/events',
     )
-    expect(navigation.getByRole('link', { name: 'My bookings' })).toHaveAttribute(
+    expect(navigation.getByRole('link', { name: 'My Bookings' })).toHaveAttribute(
       'href', '/bookings',
     )
   })
@@ -144,7 +144,7 @@ describe('Shared navigation', () => {
     renderRoute('/events')
     const eventsHeading = screen.getByRole('heading', { level: 1, name: 'Events' })
 
-    await user.click(primaryNavigation().getByRole('link', { name: 'My bookings' }))
+    await user.click(primaryNavigation().getByRole('link', { name: 'My Bookings' }))
 
     expect(screen.getByRole('heading', { level: 1, name: 'My bookings' })).toBeVisible()
     expect(eventsHeading).not.toBeInTheDocument()
@@ -159,9 +159,9 @@ describe('Shared navigation', () => {
 
     const navigation = primaryNavigation()
     expect(
-      navigation.getByRole('link', { name: 'My bookings', current: 'page' }),
+      navigation.getByRole('link', { name: 'My Bookings', current: 'page' }),
     ).toBeInTheDocument()
-    expect(navigation.getByRole('link', { name: 'Events' })).not.toHaveAttribute(
+    expect(navigation.getByRole('link', { name: 'Explore Events' })).not.toHaveAttribute(
       'aria-current', 'page',
     )
   })
@@ -180,7 +180,7 @@ describe('Shared navigation', () => {
     await user.click(mobileToggle())
     expect(mobileToggle()).toHaveAttribute('aria-expanded', 'true')
     const menu = screen.getByRole('navigation', { name: 'Mobile navigation' })
-    expect(within(menu).getByRole('link', { name: 'My bookings' })).toBeVisible()
+    expect(within(menu).getByRole('link', { name: 'My Bookings' })).toBeVisible()
 
     await user.click(mobileToggle())
     expect(mobileToggle()).toHaveAttribute('aria-expanded', 'false')
@@ -193,7 +193,7 @@ describe('Shared navigation', () => {
 
     await user.click(mobileToggle())
     const menu = screen.getByRole('navigation', { name: 'Mobile navigation' })
-    await user.click(within(menu).getByRole('link', { name: 'My bookings' }))
+    await user.click(within(menu).getByRole('link', { name: 'My Bookings' }))
 
     expect(screen.getByRole('heading', { level: 1, name: 'My bookings' })).toBeVisible()
     expect(mobileToggle()).toHaveAttribute('aria-expanded', 'false')

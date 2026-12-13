@@ -15,7 +15,7 @@ export type AuthSession = {
   user: AuthUser | null
   accessToken: string | null
   sessionVersion?: number
-  login: (credentials: LoginCredentials, signal?: AbortSignal) => Promise<AuthUser>
+  login: (credentials: LoginCredentials, signal?: AbortSignal, requiredRole?: AuthUser['role']) => Promise<AuthUser>
   logout: () => void
   authenticatedRequest: <T = unknown>(path: string, options?: ApiRequestOptions) => Promise<T>
 }

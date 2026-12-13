@@ -156,7 +156,7 @@ const logout = () => screen.getByRole('button', { name: /log out/i })
 describe('booking history and account information', () => {
   it('redirects an anonymous visitor to login before fetching history', async () => {
     renderApp()
-    expect(await main().findByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     expect(currentPath()).toHaveTextContent(/^\/login$/)
     expect(history).not.toHaveBeenCalled()
   })
@@ -360,7 +360,7 @@ describe('cancellation errors and safe recovery', () => {
       expect(writes()).toHaveLength(1)
     }
 
-    expect(await main().findByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
     expect(main().queryByText(record.bookingCode, { exact: false })).not.toBeInTheDocument()
     expect(screen.queryByText(diagnostic, { exact: false })).not.toBeInTheDocument()
@@ -464,7 +464,7 @@ describe('history request and session isolation', () => {
     await user.click(screen.getByRole('link', { name: 'Return to the dashboard' }))
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2))
     await user.click(logout())
-    expect(await main().findByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     expect(main().queryByText(record.bookingCode, { exact: false })).not.toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign in as fixture second user' })))
     await user.click(screen.getByRole('link', { name: 'Return to the dashboard' }))
@@ -483,7 +483,7 @@ describe('history request and session isolation', () => {
     await user.click(await askToCancel(user))
     expect(cancel).toHaveBeenCalledTimes(1)
     await user.click(logout())
-    expect(await main().findByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
 
     history.mockResolvedValueOnce(Response.json([older]))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign in as fixture second user' })))

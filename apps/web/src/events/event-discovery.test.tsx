@@ -370,7 +370,7 @@ describe('event request lifecycle', () => {
     await renderDiscovery()
 
     expectGet(0, listing, initial)
-    expect(screen.getByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
   })
 
@@ -426,7 +426,7 @@ describe('event request lifecycle', () => {
   it('keeps anonymous visitors out of the listing without fetching event data', async () => {
     await renderDiscovery('/events', false)
 
-    expect(screen.getByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { Link, matchPath, Navigate, Route, Routes, useLocation } from 'react-router'
 import { AdminDashboard } from '../admin/AdminDashboard'
 import { EventEditor } from '../admin/EventEditor'
 import { AccountPage } from '../auth/AccountPage'
@@ -37,14 +37,18 @@ function NotFoundPage() {
 
 export function AppRoutes() {
   const { pathname } = useLocation()
-  const { isAuthenticated } = useAuth()
+  const { user, isAuthenticated } = useAuth()
+  const portal = !isAuthenticated || matchPath('/admin/login', pathname)
+    ? 'public'
+    : user?.role === 'ADMIN' ? 'admin' : 'customer'
 
   return (
-    <AppLayout header={<AppNavigation />} workspace={isAuthenticated}>
+    <AppLayout header={<AppNavigation />} portal={portal}>
       <Routes key={pathname}>
         <Route path="/" element={<Navigate to="/events" replace />} />
         <Route path="/login" element={<AuthPage />} />
-        <Route path="/register" element={<AuthPage registering />} />
+        <Route path="/admin/login" element={<AuthPage mode="admin" />} />
+        <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/events/:id" element={<EventDetailsPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/dashboard" element={<CustomerDashboard />} />
@@ -56,6 +60,7 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/events" element={<AdminDashboard view="events" />} />
           <Route path="/admin/seats" element={<AdminDashboard view="seats" />} />
+          <Route path="/admin/account" element={<AccountPage />} />
           <Route path="/admin/events/new" element={<EventEditor />} />
           <Route path="/admin/events/:id/edit" element={<EventEditor />} />
         </Route>

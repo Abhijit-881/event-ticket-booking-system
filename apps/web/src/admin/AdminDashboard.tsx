@@ -121,10 +121,10 @@ function Dashboard({ view }: { view: View }) {
 
   return (
     <section className="space-y-6">
-      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
+      <div className="page-heading flex flex-wrap items-center justify-between gap-3">
         <h1 tabIndex={-1} ref={heading}>{view === 'dashboard' ? 'Admin dashboard' : view === 'events' ? 'Manage Events' : 'Manage Seats'}</h1>
         {view !== 'seats' && <Link to="/admin/events/new" className="hero-action">Create event</Link>}
-      </header>
+      </div>
       {view === 'dashboard' && result.status === 'ready' && (
         <dl className="metric-grid">
           <div className="metric-card"><dt>Upcoming events</dt><dd>{result.data.meta.total}</dd></div>

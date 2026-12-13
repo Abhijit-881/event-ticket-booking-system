@@ -44,7 +44,7 @@ beforeEach(() => {
 describe('premium workspace routes', () => {
   it('shows the customer dashboard and account links without administrative links', async () => {
     await signIn()
-    expect(await main().findByRole('heading', { name: 'Events' })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Customer dashboard' })).toBeVisible()
     expect(navigation().getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
     expect(navigation().getByRole('link', { name: 'My Account' })).toHaveAttribute('href', '/account')
     expect(navigation().queryByRole('link', { name: 'Manage Events' })).toBeNull()

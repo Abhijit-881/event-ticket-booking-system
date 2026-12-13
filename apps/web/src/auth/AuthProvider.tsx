@@ -15,7 +15,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next)
   }
 
-  async function login(credentials: LoginCredentials, signal?: AbortSignal) {
+  async function login(credentials: LoginCredentials, signal?: AbortSignal, requiredRole?: AuthUser['role']) {
     const attempt = Symbol()
     loginAttempt.current = attempt
     try {
@@ -27,6 +27,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (typeof accessToken !== 'string' || !accessToken.trim() || (role !== 'USER' && role !== 'ADMIN')) {
         throw new ApiError('The API returned an invalid sign-in response.', { kind: 'http', status: 200 })
+      }
+      if (requiredRole && role !== requiredRole) {
+        throw new ApiError('This account cannot sign in to this portal.', { kind: 'http', status: 403 })
       }
       const user = { id, name, email, role, createdAt }
       updateSession({ user, accessToken, version: ++sessionVersion.current })

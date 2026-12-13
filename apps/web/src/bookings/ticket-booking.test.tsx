@@ -329,7 +329,7 @@ describe('booking failure and stale response handling', () => {
 
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
     if (currentPath().textContent === '/login') {
-      expect(main().getByRole('heading', { name: 'Log in', level: 1 })).toBeVisible()
+      expect(main().getByRole('heading', { name: 'Customer Login', level: 1 })).toBeVisible()
     } else {
       expect(currentPath()).toHaveTextContent(detailRoute())
       expect(main().getByRole('link', { name: /(?:log|sign) in.*(?:book|tickets)/i })).toBeVisible()

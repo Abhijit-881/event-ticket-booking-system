@@ -76,7 +76,7 @@ describe('registration', () => {
     expect(mockedRequest).toHaveBeenCalledTimes(1)
 
     await act(async () => response.resolve(profile))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Customer Login' })).toBeVisible()
     expect(path()).toHaveTextContent(/^\/login$/)
     expect(readSession()).toMatchObject({ user: null, accessToken: null })
   })
@@ -119,7 +119,7 @@ describe('login', () => {
     expect(path()).toHaveTextContent(/^\/login$/)
   })
 
-  it('submits credentials once during a pending login and redirects to events with the new session', async () => {
+  it('submits credentials once during a pending login and redirects to the dashboard with the new session', async () => {
     const response = pending<typeof loginResult>()
     mockedRequest.mockReturnValueOnce(response.promise)
     const { user } = renderAuth('/login', { probe: true })
@@ -135,8 +135,8 @@ describe('login', () => {
     expect(mockedRequest).toHaveBeenCalledTimes(1)
 
     await act(async () => response.resolve(loginResult))
-    expect(heading('Events')).toBeVisible()
-    expect(path()).toHaveTextContent(/^\/events$/)
+    expect(heading('Customer dashboard')).toBeVisible()
+    expect(path()).toHaveTextContent(/^\/dashboard$/)
     expect(readSession()).toMatchObject({ user: profile, accessToken })
   })
 
@@ -144,7 +144,7 @@ describe('login', () => {
     mockedRequest.mockResolvedValueOnce(loginResult)
     const { user } = renderAuth('/bookings')
 
-    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await screen.findByRole('heading', { level: 1, name: 'Customer Login' })
     await fill(user, credentials)
     await user.click(submit('Log in'))
 
@@ -156,7 +156,7 @@ describe('login', () => {
     mockedRequest.mockResolvedValueOnce(loginResult)
     const { user } = renderAuth('/bookings/')
 
-    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await screen.findByRole('heading', { level: 1, name: 'Customer Login' })
     await fill(user, credentials)
     await user.click(submit('Log in'))
 
@@ -187,8 +187,8 @@ describe('login', () => {
       await fill(user, credentials)
       await user.click(submit('Log in'))
 
-      await waitFor(() => expect(path().textContent).toBe('/events'))
-      expect(heading('Events')).toBeVisible()
+      await waitFor(() => expect(path().textContent).toBe('/dashboard'))
+      expect(heading('Customer dashboard')).toBeVisible()
     },
   )
 
@@ -196,24 +196,24 @@ describe('login', () => {
     mockedRequest.mockResolvedValueOnce(loginResult)
     const { user } = renderAuth('/admin')
 
-    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await screen.findByRole('heading', { level: 1, name: 'Admin Login' })
     await fill(user, credentials)
     await user.click(submit('Log in'))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Access denied' })).toBeVisible()
-    expect(path().textContent).toBe('/unauthorized')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid administrator credentials.')
+    expect(path().textContent).toBe('/admin/login')
     expect(mockedRequest).toHaveBeenCalledTimes(1)
   })
 
   it.each(['https://other.example.invalid/', '//other.example.invalid/', '/\\other.example.invalid/'])(
-    'falls back to events after login with an unsafe return path (%s)',
+    'falls back to the customer dashboard after login with an unsafe return path (%s)',
     async (from) => {
       mockedRequest.mockResolvedValueOnce(loginResult)
       const { user } = renderAuth('/login', { from })
       await fill(user, credentials)
       await user.click(submit('Log in'))
-      await waitFor(() => expect(path()).toHaveTextContent(/^\/events$/))
-      expect(heading('Events')).toBeVisible()
+      await waitFor(() => expect(path()).toHaveTextContent(/^\/dashboard$/))
+      expect(heading('Customer dashboard')).toBeVisible()
     },
   )
 
@@ -255,8 +255,9 @@ describe('route access and navigation', () => {
 
   it.each([...userPages, ...adminPages])('requires a session for %s', async (route) => {
     renderAuth(route)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeVisible()
-    expect(path()).toHaveTextContent(/^\/login$/)
+    const admin = route.startsWith('/admin')
+    expect(await screen.findByRole('heading', { level: 1, name: admin ? 'Admin Login' : 'Customer Login' })).toBeVisible()
+    expect(path().textContent).toBe(admin ? '/admin/login' : '/login')
   })
 
   it.each(userPages)('allows USER access to %s', (route, title) => {
@@ -276,7 +277,7 @@ describe('route access and navigation', () => {
   })
 
   it.each([
-    ['/login', 'Log in'], ['/register', 'Create account'], ['/unauthorized', 'Access denied'],
+    ['/login', 'Customer Login'], ['/register', 'Create account'], ['/unauthorized', 'Access denied'],
     ['/unknown-page', 'Page not found'], ['/events/' + detailEvent.id, detailEvent.name],
   ])('allows anonymous access to %s', async (route, title) => {
     renderAuth(route)
@@ -297,16 +298,19 @@ describe('route access and navigation', () => {
   })
 
   it.each(['USER', 'ADMIN'] as const)('offers the appropriate authenticated navigation for %s', (role) => {
-    renderAuth('/events', { role })
+    renderAuth(role === 'ADMIN' ? '/admin' : '/events', { role })
     const navigation = nav()
-    expect(navigation.getByRole('link', { name: 'Events' })).toBeVisible()
-    expect(navigation.getByRole('link', { name: 'My bookings' })).toBeVisible()
     expect(navigation.getByRole('button', { name: /log out/i })).toBeVisible()
     expect(navigation.queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument()
     if (role === 'ADMIN') {
-      expect(navigation.getByRole('link', { name: /admin/i })).toHaveAttribute('href', '/admin')
+      expect(navigation.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/admin')
+      expect(navigation.queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument()
+      expect(navigation.queryByRole('link', { name: 'Explore Events' })).not.toBeInTheDocument()
     } else {
-      expect(navigation.queryByRole('link', { name: /admin/i })).not.toBeInTheDocument()
+      expect(navigation.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
+      expect(navigation.getByRole('link', { name: 'Explore Events' })).toBeVisible()
+      expect(navigation.getByRole('link', { name: 'My Bookings' })).toBeVisible()
+      expect(navigation.queryByRole('link', { name: 'Manage Events' })).not.toBeInTheDocument()
     }
   })
 })
@@ -325,7 +329,7 @@ it('redirects a signed-in user to login when a protected request expires their s
   const { user } = renderAuth('/login', { probe: true, children: <ProtectedRequestProbe /> })
   await fill(user, credentials)
   await user.click(submit('Log in'))
-  await waitFor(() => expect(path()).toHaveTextContent(/^\/events$/))
+  await waitFor(() => expect(path()).toHaveTextContent(/^\/dashboard$/))
 
   mockedRequest.mockRejectedValueOnce(new ApiError('Unauthorized', { kind: 'http', status: 401 }))
   await user.click(submit('Check protected API'))
@@ -339,7 +343,7 @@ it('logs out through shared navigation and redirects from the protected page', a
   const { user } = renderAuth('/login', { probe: true })
   await fill(user, credentials)
   await user.click(submit('Log in'))
-  await waitFor(() => expect(path()).toHaveTextContent(/^\/events$/))
+  await waitFor(() => expect(path()).toHaveTextContent(/^\/dashboard$/))
 
   const navigation = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
   await user.click(navigation.getByRole('button', { name: /log out/i }))

@@ -109,7 +109,7 @@ const card = (record = event) => within(main().getByRole('article', { name: reco
 const findCard = () => main().findByRole('article', { name: event.name })
 const action = (name: RegExp) => card().getByRole('button', { name })
 const modal = (name: RegExp) => within(screen.getByRole('dialog', { name }))
-const adminLink = () => within(screen.getByRole('navigation', { name: 'Primary navigation' })).queryByRole('link', { name: /admin/i })
+const adminLink = () => screen.queryByRole('navigation', { name: 'Primary navigation' })?.querySelector('a[href="/admin"]') ?? null
 const logout = () => screen.getByRole('button', { name: /log out/i })
 const body = (index = 0) => mutate.mock.calls[index][0].clone().json()
 
@@ -164,7 +164,7 @@ function expectInstant(value: unknown, instant: string) {
 describe('administrator access and upcoming event dashboard', () => {
   it('redirects anonymous visitors to sign-in without making admin requests', async () => {
     await renderAdmin('/admin', null)
-    expect(await main().findByRole('heading', { name: 'Log in' })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Admin Login' })).toBeVisible()
     expect(adminLink()).toBeNull()
     expect(reads).toHaveLength(0)
     expect(mutate).not.toHaveBeenCalled()
@@ -184,7 +184,7 @@ describe('administrator access and upcoming event dashboard', () => {
     expect(main().getByRole('heading', { name: 'Admin dashboard' })).toBeVisible()
     expect(adminLink()).toHaveAttribute('href', '/admin')
     await user.click(logout())
-    expect(await main().findByRole('heading', { name: 'Log in' })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Admin Login' })).toBeVisible()
     expect(adminLink()).toBeNull()
     expect(mutate).not.toHaveBeenCalled()
   })
@@ -364,7 +364,7 @@ describe('create and edit event', () => {
     await renderAdmin('/admin/events/new')
     fill(values)
     await submitForm()
-    expect(await main().findByRole('heading', { name: 'Log in' })).toBeVisible()
+    expect(await main().findByRole('heading', { name: 'Admin Login' })).toBeVisible()
     expect(adminLink()).toBeNull()
     expect(mutate).toHaveBeenCalledTimes(1)
   })

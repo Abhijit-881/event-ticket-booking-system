@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, matchPath, NavLink, useLocation } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { Button } from './Button'
 
@@ -9,20 +9,23 @@ const guestLinks = [
 ]
 const memberLinks = [
   { to: '/dashboard', label: 'Dashboard', mark: '◫' },
-  { to: '/events', label: 'Events', mark: '◇' },
-  { to: '/bookings', label: 'My bookings', mark: '▤' },
+  { to: '/events', label: 'Explore Events', mark: '◇' },
+  { to: '/bookings', label: 'My Bookings', mark: '▤' },
   { to: '/account', label: 'My Account', mark: '◉' },
 ]
 const adminLinks = [
-  { to: '/admin', label: 'Admin', mark: '◫' },
+  { to: '/admin', label: 'Dashboard', mark: '◫' },
   { to: '/admin/events', label: 'Manage Events', mark: '▤' },
+  { to: '/admin/events/new', label: 'Create Event', mark: '+' },
   { to: '/admin/seats', label: 'Manage Seats', mark: '▦' },
-  ...memberLinks.filter(({ to }) => to !== '/dashboard'),
+  { to: '/admin/account', label: 'My Account', mark: '◉' },
 ]
 
 function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
   const { user, isAuthenticated, logout } = useAuth()
-  const links = isAuthenticated ? (user?.role === 'ADMIN' ? adminLinks : memberLinks) : guestLinks
+  const admin = user?.role === 'ADMIN'
+  const links = isAuthenticated ? (admin ? adminLinks : memberLinks) : guestLinks
+  const initials = user?.name.trim().split(/\s+/).slice(0, 2).map((name) => Array.from(name)[0]).join('').toUpperCase()
 
   return (
     <>
@@ -40,8 +43,8 @@ function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
       ))}
       {isAuthenticated && (
         <div className="rail-session">
-          <span className="rail-avatar" aria-hidden="true">{user?.name.trim().charAt(0).toUpperCase()}</span>
-          <div className="min-w-0"><p className="rail-name">{user?.name}</p><p className="rail-role">{user?.role === 'ADMIN' ? 'Administrator' : 'Customer'}</p></div>
+          <span className="rail-avatar" aria-hidden="true">{initials}</span>
+          <div className="min-w-0"><p className="rail-name">{user?.name}</p><p className="rail-role">{admin ? 'Administrator' : 'Customer'}</p></div>
           <button type="button" className="rail-logout" onClick={() => {
             onNavigate()
             logout()
@@ -53,6 +56,10 @@ function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
 }
 
 export function AppNavigation() {
+  const { user, isAuthenticated } = useAuth()
+  const { pathname } = useLocation()
+  const adminLogin = Boolean(matchPath('/admin/login', pathname))
+  const admin = isAuthenticated && user?.role === 'ADMIN'
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
   const toggle = useRef<HTMLButtonElement>(null)
@@ -66,17 +73,17 @@ export function AppNavigation() {
     <>
       <div className="rail-inner">
         <Link
-          to="/events"
+          to={admin ? '/admin' : adminLogin ? '/admin/login' : isAuthenticated ? '/dashboard' : '/events'}
           onClick={() => setMenuOpen(false)}
           className="rail-brand"
         >
           <span aria-hidden="true" className="brand-mark">i</span>
-          <span>Incubyte <strong>Tickets</strong></span>
+          <span>Incubyte <strong>{admin || adminLogin ? 'Admin Portal' : 'Tickets'}</strong></span>
         </Link>
-        <nav aria-label="Primary navigation" className="primary-nav">
+        {!adminLogin && <nav aria-label="Primary navigation" className="primary-nav">
           <NavigationLinks onNavigate={() => setMenuOpen(false)} />
-        </nav>
-        <Button
+        </nav>}
+        {!adminLogin && <Button
           ref={toggle}
           type="button"
           className="rail-toggle"
@@ -86,9 +93,9 @@ export function AppNavigation() {
           onClick={() => setMenuOpen((open) => !open)}
         >
           {menuOpen ? 'Close' : 'Menu'}
-        </Button>
+        </Button>}
       </div>
-      <nav
+      {!adminLogin && <nav
         id={menuId}
         aria-label="Mobile navigation"
         hidden={!menuOpen}
@@ -98,7 +105,7 @@ export function AppNavigation() {
         <div className="grid gap-1">
           <NavigationLinks onNavigate={closeMobileMenu} />
         </div>
-      </nav>
+      </nav>}
     </>
   )
 }

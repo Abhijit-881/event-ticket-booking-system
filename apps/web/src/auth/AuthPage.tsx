@@ -4,11 +4,13 @@ import { ApiError, request } from '../api/api-client'
 import { Button } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
 import { Input } from '../components/Input'
-import { useAuth } from './auth-context'
+import { useAuth, type AuthUser } from './auth-context'
 
 type FormErrors = Partial<Record<'name' | 'email' | 'password', string>>
+const linkStyle = 'rounded-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
-function returnPath(value: unknown, fallback: string) {
+function returnPath(value: unknown, role: AuthUser['role']) {
+  const fallback = role === 'ADMIN' ? '/admin' : '/dashboard'
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
     /[\\\p{Cc}\s]|%(?![a-f\d]{2})/iu.test(value)) {
     return fallback
@@ -17,18 +19,20 @@ function returnPath(value: unknown, fallback: string) {
   if (new URL(value, 'https://app.invalid').pathname !== pathname) return fallback
   const routePath = pathname.replace(/\/+$/, '')
   const eventDetail = /^\/events\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(routePath)
-  if (eventDetail || ['/dashboard', '/events', '/bookings', '/account', '/admin', '/admin/events', '/admin/seats', '/admin/events/new'].includes(routePath) ||
-    (matchPath('/admin/events/:id/edit', pathname) && !/%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(pathname))) {
-    return value
+  if (role === 'ADMIN') {
+    const adminPage = ['/admin', '/admin/events', '/admin/seats', '/admin/events/new', '/admin/account'].includes(routePath)
+    const edit = matchPath('/admin/events/:id/edit', pathname)
+    return adminPage || (edit && !/%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(pathname)) ? value : fallback
   }
-  return fallback
+  return eventDetail || ['/dashboard', '/events', '/bookings', '/account'].includes(routePath) ? value : fallback
 }
 
-function errorMessage(error: unknown, registering: boolean) {
+function errorMessage(error: unknown, registering: boolean, admin: boolean) {
   if (error instanceof ApiError) {
     if (error.kind === 'aborted') return undefined
     if (error.kind === 'network') return 'Could not reach the server. Please try again.'
     if (error.status === 429) return 'Too many requests. Please try again later.'
+    if (admin && (error.status === 401 || error.status === 403)) return 'Invalid administrator credentials.'
     if (!registering && error.status === 401) return 'Invalid email or password.'
     if (registering && error.status === 409) return 'This email is already registered.'
     if (error.status === 400) {
@@ -38,7 +42,9 @@ function errorMessage(error: unknown, registering: boolean) {
   return registering ? 'Could not create your account. Please try again.' : 'Could not log in. Please try again.'
 }
 
-export function AuthPage({ registering = false }: { registering?: boolean }) {
+export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 'register' }) {
+  const registering = mode === 'register'
+  const admin = mode === 'admin'
   const { login } = useAuth()
   const navigate = useNavigate()
   const { state } = useLocation()
@@ -46,7 +52,7 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<FormErrors>({})
   const [notice, setNotice] = useState<string>()
-  const title = registering ? 'Create account' : 'Log in'
+  const title = registering ? 'Create account' : admin ? 'Admin Login' : 'Customer Login'
 
   useEffect(() => () => submission.current?.abort(), [])
 
@@ -89,12 +95,12 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
         if (controller.signal.aborted) return
         navigate('/login', { replace: true, state: { registered: true } })
       } else {
-        const user = await login({ email, password }, controller.signal)
+        const user = await login({ email, password }, controller.signal, admin ? 'ADMIN' : undefined)
         if (controller.signal.aborted) return
-        navigate(returnPath(state?.from, user.role === 'ADMIN' ? '/admin' : '/events'), { replace: true })
+        navigate(returnPath(state?.from, user.role), { replace: true })
       }
     } catch (error) {
-      if (!controller.signal.aborted) setNotice(errorMessage(error, registering))
+      if (!controller.signal.aborted) setNotice(errorMessage(error, registering, admin))
     } finally {
       submission.current = null
       if (!controller.signal.aborted) setPending(false)
@@ -104,15 +110,15 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
   return (
     <section className="auth-scene">
       <div className="auth-intro">
-        <p className="text-3xl font-bold tracking-tight sm:text-4xl">Find your next live event</p>
-        <p>Explore concerts, workshops and more, then keep all your tickets in one place.</p>
+        <p className="text-3xl font-bold tracking-tight sm:text-4xl">{admin ? 'Manage your events' : 'Find your next live event'}</p>
+        <p>{admin ? 'Create events and manage ticket inventory in the Admin Portal.' : 'Explore concerts, workshops and more, then keep all your tickets in one place.'}</p>
       </div>
       <div className="auth-form space-y-6">
         <div className="page-heading">
           <h1>{title}</h1>
-          <p>{registering ? 'Create your customer account to start booking tickets.' : 'Sign in to browse events and manage your tickets.'}</p>
+          <p>{registering ? 'Create your customer account to start booking tickets.' : admin ? 'Sign in with your administrator account.' : 'Sign in to browse events and manage your tickets.'}</p>
         </div>
-        {!registering && state?.registered === true && (
+        {mode === 'customer' && state?.registered === true && (
           <p role="status" className="rounded-lg bg-success/10 p-3 text-sm">Your account is ready. Log in to continue.</p>
         )}
         {notice && <ErrorState message={notice} />}
@@ -120,14 +126,19 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
           {registering && <Input label="Name" name="name" autoComplete="name" required error={errors.name} />}
           <Input label="Email" name="email" type="email" autoComplete="email" required error={errors.email} />
           <Input label="Password" name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required error={errors.password} />
-          <Button type="submit" className="w-full" isLoading={pending}>{title}</Button>
+          <Button type="submit" className="w-full" isLoading={pending}>{registering ? title : 'Log in'}</Button>
         </form>
-        <p className="text-sm">
-          {registering ? 'Already have an account? ' : 'New to Incubyte Tickets? '}
-          <Link className="rounded-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to={registering ? '/login' : '/register'}>
-            {registering ? 'Log in' : 'Create account'}
-          </Link>
-        </p>
+        <div className="space-y-3 text-sm">
+          {admin ? <Link className={linkStyle} to="/login">Back to Customer Login</Link> : (
+            <p>
+              {registering ? 'Already have an account? ' : 'New to Incubyte Tickets? '}
+              <Link className={linkStyle} to={registering ? '/login' : '/register'}>
+                {registering ? 'Log in' : 'Create account'}
+              </Link>
+            </p>
+          )}
+          {mode === 'customer' && <Link className={linkStyle} to="/admin/login" state={{ from: state?.from }}>Administrator? Admin Login</Link>}
+        </div>
       </div>
     </section>
   )
