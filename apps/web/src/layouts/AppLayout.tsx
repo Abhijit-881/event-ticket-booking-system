@@ -4,10 +4,11 @@ type AppLayoutProps = {
   header?: ReactNode
   children: ReactNode
   portal?: 'public' | 'customer' | 'admin'
+  holographicLogin?: boolean
 }
 
-export const AppLayout: FC<AppLayoutProps> = ({ header, children, portal = 'public' }) => (
-  <div data-portal={portal} className={portal === 'public' ? 'app-frame public-frame' : 'app-frame workspace-frame'}>
+export const AppLayout: FC<AppLayoutProps> = ({ header, children, portal = 'public', holographicLogin }) => (
+  <div data-portal={portal} data-holographic-login={holographicLogin || undefined} className={portal === 'public' ? 'app-frame public-frame' : 'app-frame workspace-frame'}>
     <a href="#main-content" className="skip-link">Skip to content</a>
     {header != null && (
       <header className="app-rail">{header}</header>

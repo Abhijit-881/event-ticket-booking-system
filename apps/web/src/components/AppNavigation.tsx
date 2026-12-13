@@ -57,7 +57,7 @@ function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
   )
 }
 
-export function AppNavigation() {
+export function AppNavigation({ holographicLogin = false }: { holographicLogin?: boolean }) {
   const { user, isAuthenticated } = useAuth()
   const { pathname } = useLocation()
   const adminLogin = Boolean(matchPath('/admin/login', pathname))
@@ -79,8 +79,12 @@ export function AppNavigation() {
           onClick={() => setMenuOpen(false)}
           className="rail-brand"
         >
-          <span aria-hidden="true" className="brand-mark">i</span>
-          <span>Incubyte <strong>{admin || adminLogin ? 'Admin Portal' : 'Tickets'}</strong></span>
+          {holographicLogin ? <span>Eventora</span> : (
+            <>
+              <span aria-hidden="true" className="brand-mark">i</span>
+              <span>Incubyte <strong>{admin || adminLogin ? 'Admin Portal' : 'Tickets'}</strong></span>
+            </>
+          )}
         </Link>
         {!adminLogin && <nav aria-label="Primary navigation" className="primary-nav">
           <NavigationLinks onNavigate={() => setMenuOpen(false)} />

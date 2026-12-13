@@ -36,6 +36,10 @@ The frontend includes separate customer and administrator navigation, personaliz
 
 [View the desktop and mobile gallery](docs/premium-redesign.md).
 
+| Eventora customer sign-in | Eventora administrator sign-in |
+| --- | --- |
+| [Desktop screenshot](docs/screenshots/login-desktop.png) · [Mobile screenshot](docs/screenshots/login-mobile.png) | [Desktop screenshot](docs/screenshots/admin-login-desktop.png) · [Mobile screenshot](docs/screenshots/admin-login-mobile.png) |
+
 ## Full-stack acceptance
 
 The Phase 7 baseline recorded **844 passing tests**. See the [redesign verification](docs/premium-redesign.md) for the current release candidate.
@@ -53,5 +57,7 @@ Production deployment, final AI conversation exports, and final submission verif
 ## My AI Usage
 
 Codex assisted with this backend documentation by checking package scripts, routes, validation rules, and database safeguards against the repository. The test report records the measured results from the previous backend verification run.
+
+Claude produced the Eventora holographic login design handoff, including the split-screen concept, Sora typography, holographic ticket illustration, gradient and shine treatments, and JSX, CSS and preview references. Codex adapted that visual design into the existing TypeScript login page, kept the working authentication and role flows, and verified the result with keyboard tests and browser checks.
 
 This section must be completed accurately before submission. List the AI tools actually used, describe how they were used, and reflect on how their suggestions were reviewed, tested, modified, and validated. Preserve the complete, unedited AI conversation exports in the `prompts/` directory as required by the assessment.

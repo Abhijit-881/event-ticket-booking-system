@@ -1,0 +1,149 @@
+@font-face {
+  font-family: 'Eventora Sora';
+  src: url('./assets/sora-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+[data-holographic-login] {
+  --login-paper: #f6f5f9;
+  --login-ink: #1b1830;
+  --login-muted: #4f4a6b;
+  --login-link: #3d2f8f;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(600px 500px at 30% 50%, #ece4ff, transparent 75%), var(--login-paper);
+  color: var(--login-ink);
+  font-family: 'Eventora Sora', system-ui, sans-serif;
+}
+
+[data-holographic-login] .app-rail { background: transparent; color: var(--login-ink); }
+[data-holographic-login] .rail-inner { padding: clamp(1rem, 3vw, 2.25rem) clamp(1.25rem, 4vw, 3rem) 0; }
+[data-holographic-login] .rail-brand { font-size: 1.4rem; font-weight: 800; letter-spacing: -.045em; }
+[data-holographic-login] .rail-link,
+[data-holographic-login] .rail-mark { color: var(--login-link); }
+[data-holographic-login] .rail-link:hover,
+[data-holographic-login] .rail-link[aria-current="page"] { background: #ece4ff; }
+[data-holographic-login] .rail-toggle { color: var(--login-ink); background: #ece4ff; }
+[data-holographic-login] .mobile-nav:not([hidden]) { background: var(--login-paper); }
+[data-holographic-login] .rail-session { border-color: #dedbe8; }
+[data-holographic-login] .rail-role,
+[data-holographic-login] .rail-logout { color: var(--login-link); }
+[data-holographic-login] .rail-logout:hover { background: #ece4ff; }
+[data-holographic-login] .app-rail :focus-visible { outline-color: var(--login-link); }
+[data-holographic-login] .app-content { display: flex; flex: 1; padding: 0 clamp(1.25rem, 4vw, 3rem); }
+
+.eventora-login {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  width: 100%;
+  gap: 1.75rem;
+  padding-block: 1.5rem 3rem;
+}
+
+.eventora-login-panel { width: min(100%, 26.25rem); display: grid; gap: 1.4rem; }
+.eventora-login-ring {
+  display: inline-block;
+  padding: 2px;
+  border-radius: 999px;
+  background: conic-gradient(from 90deg, #ff8ad8, #7fd8ff, #8cffa0, #ffe27a, #b98cff, #ff8ad8);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.eventora-login-ring span { display: block; border-radius: inherit; padding: .375rem .875rem; background: var(--login-paper); }
+.eventora-login-display {
+  margin: .85rem 0 .6rem;
+  font-size: clamp(2.5rem, 5.15vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -.05em;
+  line-height: .99;
+}
+.eventora-login-summary { color: var(--login-muted); font-size: .94rem; line-height: 1.55; }
+.eventora-login-fields { display: grid; gap: .85rem; }
+.eventora-login-fields label { color: var(--login-ink); font-size: .875rem; font-weight: 650; line-height: 1.25rem; }
+.eventora-login-fields input {
+  height: 3.375rem;
+  border: 1.5px solid #aca8bf;
+  border-radius: 1rem;
+  padding-inline: 1.05rem;
+  background: #fff;
+  color: var(--login-ink);
+}
+.eventora-login-fields input:focus {
+  border-color: var(--login-ink);
+  outline: 2px solid var(--login-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #c9b4ff55;
+}
+.eventora-login-fields input[aria-invalid="true"] { border-color: var(--color-danger); }
+.eventora-password { position: relative; }
+.eventora-password input { padding-inline-end: 5rem; }
+.eventora-password-toggle {
+  position: absolute;
+  inset: 1.875rem .35rem auto auto;
+  min-width: 4rem;
+  min-height: 2.75rem;
+  border-radius: .65rem;
+  color: var(--login-link);
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.eventora-password-toggle:hover { background: #f0ebfb; }
+.eventora-login .eventora-login-submit {
+  min-height: 3.625rem;
+  margin-block-start: .4rem;
+  border-radius: 1rem;
+  background: var(--login-ink);
+  color: white;
+  font-weight: 750;
+  box-shadow: 0 14px 30px -12px #9664ffb3, 0 0 0 3px #c9b4ff80;
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+.eventora-login .eventora-login-submit:enabled:hover { background: #30284d; transform: translateY(-2px); }
+.eventora-login-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; font-size: .875rem; color: var(--login-muted); }
+.eventora-login-links a { color: var(--login-link); }
+
+.eventora-pass-stage { width: min(50%, 11rem); padding-block: .75rem; }
+.eventora-pass {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  aspect-ratio: 340 / 540;
+  overflow: hidden;
+  border-radius: 8%;
+  rotate: -6deg;
+  color: var(--login-ink);
+  background: conic-gradient(from 200deg at 35% 30%, #ffc8ec, #c4ecff, #d2ffd8, #fff1bd, #e2cbff, #ffc8ec);
+  box-shadow: 0 50px 80px -30px #5032a073, inset 0 0 0 1px #fffb;
+}
+.eventora-pass-lines, .eventora-pass-shine { position: absolute; pointer-events: none; }
+.eventora-pass-lines { inset: 0; background: repeating-linear-gradient(115deg, transparent 0 14px, #ffffff59 14px 16px); mix-blend-mode: overlay; }
+.eventora-pass-shine { inset: -40%; background: linear-gradient(105deg, transparent 40%, #ffffffbf 50%, transparent 60%); animation: eventora-holo-sweep 6s ease-in-out infinite; }
+.eventora-pass-face { position: relative; height: 69%; display: flex; flex-direction: column; padding: 8.8% 8.8% 0; }
+.eventora-pass-serial { display: flex; justify-content: space-between; font-size: 3.53cqw; font-weight: 650; letter-spacing: .16em; }
+.eventora-pass-title { margin-block-start: 10cqw; font-size: 18.8cqw; font-weight: 800; line-height: .94; letter-spacing: -.055em; }
+.eventora-pass-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4cqw; margin-block-start: auto; padding-block-end: 7.6cqw; color: #3a3456; font-size: 3.24cqw; letter-spacing: .12em; }
+.eventora-pass-meta strong { display: block; margin-top: 1cqw; color: var(--login-ink); font-size: 4.7cqw; font-weight: 750; letter-spacing: 0; }
+.eventora-pass-stub { position: relative; height: 31%; border-top: 2px dashed #1b18304d; padding: 5% 8.8%; display: flex; align-items: end; gap: .88cqw; }
+.eventora-pass-stub::before, .eventora-pass-stub::after { content: ''; position: absolute; top: 0; translate: 0 -50%; width: 9.4cqw; aspect-ratio: 1; border-radius: 50%; background: #f1edfb; }
+.eventora-pass-stub::before { left: -4.7cqw; }
+.eventora-pass-stub::after { right: -4.7cqw; }
+.eventora-pass-stub span { height: 21.2cqw; background: var(--login-ink); }
+
+@media (min-width: 44rem) {
+  .eventora-login { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(1.8rem, 5vw, 6rem); }
+  .eventora-pass-stage { grid-area: 1 / 1; width: min(78%, 21.25rem); }
+  .eventora-login-panel { grid-area: 1 / 2; justify-self: start; }
+}
+@keyframes eventora-holo-sweep {
+  0%, 100% { transform: translateX(-18%); }
+  50% { transform: translateX(18%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eventora-pass-shine { animation: none; }
+  .eventora-login .eventora-login-submit { transition: none; }
+  .eventora-login .eventora-login-submit:enabled:hover { transform: none; }
+}

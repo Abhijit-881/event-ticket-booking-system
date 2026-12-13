@@ -38,12 +38,13 @@ function NotFoundPage() {
 export function AppRoutes() {
   const { pathname } = useLocation()
   const { user, isAuthenticated } = useAuth()
-  const portal = !isAuthenticated || matchPath('/admin/login', pathname)
+  const holographicLogin = Boolean(matchPath('/login', pathname) || matchPath('/admin/login', pathname))
+  const portal = !isAuthenticated || holographicLogin
     ? 'public'
     : user?.role === 'ADMIN' ? 'admin' : 'customer'
 
   return (
-    <AppLayout header={<AppNavigation />} portal={portal}>
+    <AppLayout header={<AppNavigation holographicLogin={holographicLogin} />} portal={portal} holographicLogin={holographicLogin}>
       <Routes key={pathname}>
         <Route path="/login" element={<AuthPage />} />
         <Route path="/admin/login" element={<AuthPage mode="admin" />} />

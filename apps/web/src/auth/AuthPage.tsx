@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, matchPath, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { ApiError, request } from '../api/api-client'
 import { Button } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
 import { Input } from '../components/Input'
 import { useAuth, type AuthUser } from './auth-context'
+import { HoloPass } from './HoloPass'
+import './holographic-login.css'
 
 type FormErrors = Partial<Record<'name' | 'email' | 'password', string>>
 const linkStyle = 'rounded-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
@@ -54,6 +56,8 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<FormErrors>({})
   const [notice, setNotice] = useState<string>()
+  const [showPassword, setShowPassword] = useState(false)
+  const passwordId = useId()
   const title = registering ? 'Create account' : admin ? 'Admin Login' : 'Customer Login'
 
   useEffect(() => () => submission.current?.abort(), [])
@@ -110,30 +114,48 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
   }
 
   return (
-    <section className="auth-scene">
-      <div className="auth-intro">
-        <p className="text-3xl font-bold tracking-tight sm:text-4xl">{admin ? 'Manage your events' : 'Find your next live event'}</p>
-        <p>{admin ? 'Create events and manage ticket inventory in the Admin Portal.' : 'Explore concerts, workshops and more, then keep all your tickets in one place.'}</p>
-      </div>
-      <div className="auth-form space-y-6">
-        <div className="page-heading">
-          <h1>{title}</h1>
-          <p>{registering ? 'Create your customer account to start booking tickets.' : admin ? 'Sign in with your administrator account.' : 'Sign in to browse events and manage your tickets.'}</p>
+    <section className={registering ? 'auth-scene' : 'eventora-login'}>
+      {registering && (
+        <div className="auth-intro">
+          <p className="text-3xl font-bold tracking-tight sm:text-4xl">Find your next live event</p>
+          <p>Explore concerts, workshops and more, then keep all your tickets in one place.</p>
         </div>
+      )}
+      <div className={registering ? 'auth-form space-y-6' : 'eventora-login-panel'}>
+        {registering ? (
+          <div className="page-heading">
+            <h1>{title}</h1>
+            <p>Create your customer account to start booking tickets.</p>
+          </div>
+        ) : (
+          <div className="eventora-login-heading">
+            <h1 className="eventora-login-ring"><span>{title}</span></h1>
+            <p className="eventora-login-display" aria-hidden="true">{admin ? 'Own the show.' : 'Shine on.'}<br />Sign in.</p>
+            <p className="eventora-login-summary">{admin ? 'Sign in with your administrator account to manage events and ticket inventory.' : 'Pick up where you left off with your bookings.'}</p>
+          </div>
+        )}
         {mode === 'customer' && state?.registered === true && (
           <p role="status" className="rounded-lg bg-success/10 p-3 text-sm">Your account is ready. Log in to continue.</p>
         )}
         {notice && <ErrorState message={notice} />}
-        <form className="space-y-4" noValidate onSubmit={submit}>
+        <form className={registering ? 'space-y-4' : 'eventora-login-fields'} noValidate onSubmit={submit}>
           {registering && <Input label="Name" name="name" autoComplete="name" required error={errors.name} />}
-          <Input label="Email" name="email" type="email" autoComplete="email" required error={errors.email} />
-          <Input label="Password" name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required error={errors.password} />
-          <Button type="submit" className="w-full" isLoading={pending}>{registering ? title : 'Log in'}</Button>
+          <Input label="Email" name="email" type="email" autoComplete="email" placeholder={registering ? undefined : 'you@example.com'} required error={errors.email} />
+          <div className={registering ? undefined : 'eventora-password'}>
+            <Input id={passwordId} label="Password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'} placeholder={registering ? undefined : 'Your password'} required error={errors.password} />
+            {!registering && (
+              <button type="button" className="eventora-password-toggle" aria-controls={passwordId} onClick={() => setShowPassword((visible) => !visible)}>
+                <span className="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span>
+                <span aria-hidden="true">{showPassword ? 'Hide' : 'Show'}</span>
+              </button>
+            )}
+          </div>
+          <Button type="submit" className={registering ? 'w-full' : 'eventora-login-submit'} isLoading={pending}>{registering ? title : 'Log in'}</Button>
         </form>
-        <div className="space-y-3 text-sm">
+        <div className={registering ? 'space-y-3 text-sm' : 'eventora-login-links'}>
           {admin ? <Link className={linkStyle} to="/login">Back to Customer Login</Link> : (
             <p>
-              {registering ? 'Already have an account? ' : 'New to Incubyte Tickets? '}
+              {registering ? 'Already have an account? ' : 'New? '}
               <Link className={linkStyle} to={registering ? '/login' : '/register'}>
                 {registering ? 'Log in' : 'Create account'}
               </Link>
@@ -142,6 +164,7 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
           {mode === 'customer' && <Link className={linkStyle} to="/admin/login" state={{ from }}>Administrator? Admin Login</Link>}
         </div>
       </div>
+      {!registering && <HoloPass admin={admin} />}
     </section>
   )
 }

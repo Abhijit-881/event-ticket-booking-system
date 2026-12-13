@@ -181,7 +181,7 @@ describe('login', () => {
 
     await waitFor(() => expect(path().textContent).toBe('/bookings/'))
     expect(heading('My bookings')).toBeVisible()
-    expect(mockedRequest).toHaveBeenCalledWith('/api/bookings/me', expect.objectContaining({ accessToken }))
+    await waitFor(() => expect(mockedRequest).toHaveBeenCalledWith('/api/bookings/me', expect.objectContaining({ accessToken })))
   })
 
   it.each(['', '/'])('returns to an event detail link after signing in to book (suffix "%s")', async (suffix) => {
