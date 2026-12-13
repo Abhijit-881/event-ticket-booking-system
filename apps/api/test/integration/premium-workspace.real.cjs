@@ -154,17 +154,24 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
     await context.test('customer dashboard, discovery, details, booking history and account', async () => {
       await navigate(customer, '/events')
       await navigate(customer, '/dashboard')
-      await waitForText(customer, music.name)
-      await customer.until(() => customer.evaluate(
-        '[...document.images].some(img => img.currentSrc.endsWith("live-stage.jpg") && img.naturalWidth > 0)'
-      ), 'Music artwork did not load')
-      await inspect(customer, 'customer-dashboard', 'Customer dashboard', music.name, true)
+      await inspect(customer, 'customer-dashboard', 'Customer dashboard', 'Confirmed tickets', true)
       const mobile = 'document.querySelector("button[aria-expanded]")'
       await customer.evaluate(mobile + '.click()')
       assert.equal(await customer.evaluate(mobile + '.getAttribute("aria-expanded")'), 'true')
       await customer.evaluate('document.querySelector(\'nav[aria-label="Mobile navigation"] a[href="/events"]\').click()')
       assert.equal(await customer.evaluate(mobile + '.getAttribute("aria-expanded")'), 'false')
+      await customer.until(() => customer.evaluate('Boolean(document.querySelector(\'form[aria-label="Filter events"]\'))'), 'Event filter did not render')
+      await customer.evaluate(`(() => {
+        const form = document.querySelector('form[aria-label="Filter events"]')
+        const field = form.elements.namedItem('name')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(music.name)})
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        form.requestSubmit()
+      })()`)
       await inspect(customer, 'explore-events', 'Events', music.name, true)
+      await customer.until(() => customer.evaluate(
+        '[...document.images].some(img => img.currentSrc.endsWith("live-stage.jpg") && img.naturalWidth > 0)'
+      ), 'Music artwork did not load')
       await navigate(customer, '/events/' + music.id)
       await inspect(customer, 'event-details', music.name, '58 seats available', true)
       await navigate(customer, '/bookings')

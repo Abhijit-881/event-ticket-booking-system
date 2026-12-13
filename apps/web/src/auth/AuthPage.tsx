@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, matchPath, useLocation, useNavigate } from 'react-router'
+import { Link, matchPath, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { ApiError, request } from '../api/api-client'
 import { Button } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
@@ -45,9 +45,11 @@ function errorMessage(error: unknown, registering: boolean, admin: boolean) {
 export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 'register' }) {
   const registering = mode === 'register'
   const admin = mode === 'admin'
-  const { login } = useAuth()
+  const { login, explicitlyLoggedOut } = useAuth()
   const navigate = useNavigate()
   const { state } = useLocation()
+  const navigationType = useNavigationType()
+  const from = explicitlyLoggedOut && navigationType === 'POP' ? undefined : state?.from
   const submission = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<FormErrors>({})
@@ -97,7 +99,7 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
       } else {
         const user = await login({ email, password }, controller.signal, admin ? 'ADMIN' : undefined)
         if (controller.signal.aborted) return
-        navigate(returnPath(state?.from, user.role), { replace: true })
+        navigate(returnPath(from, user.role), { replace: true })
       }
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error, registering, admin))
@@ -137,7 +139,7 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
               </Link>
             </p>
           )}
-          {mode === 'customer' && <Link className={linkStyle} to="/admin/login" state={{ from: state?.from }}>Administrator? Admin Login</Link>}
+          {mode === 'customer' && <Link className={linkStyle} to="/admin/login" state={{ from }}>Administrator? Admin Login</Link>}
         </div>
       </div>
     </section>
