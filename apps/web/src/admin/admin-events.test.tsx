@@ -218,6 +218,38 @@ describe('administrator access and upcoming event dashboard', () => {
     expect(events.mock.calls.map(([r]) => new URL(r.url).searchParams.get('page'))).toEqual(['1', '2', '1'])
   })
 
+  it.each([
+    [20, [event]],
+    [0, []],
+  ] as const)('recovers from page two when a refresh reports %i remaining events', async (total, remaining) => {
+    const recovered = pending<Response>()
+    events.mockResolvedValueOnce(page([event], 1, 21))
+      .mockResolvedValueOnce(page([other], 2, 21))
+      .mockResolvedValueOnce(page([], 2, total))
+      .mockReturnValueOnce(recovered.promise)
+    const { user } = await renderAdmin()
+    await findCard()
+    await user.click(main().getByRole('button', { name: 'Next' }))
+    expect(await main().findByRole('article', { name: other.name })).toBeVisible()
+    await user.click(main().getByRole('button', { name: 'Refresh events' }))
+
+    await waitFor(() => expect(events.mock.calls.map(([request]) => new URL(request.url).searchParams.get('page')))
+      .toEqual(['1', '2', '2', '1']))
+    expect(main().getByText(/loading upcoming events/i)).toBeVisible()
+    expect(main().queryByText('No upcoming events')).not.toBeInTheDocument()
+    await act(async () => recovered.resolve(page([...remaining], 1, total)))
+
+    if (total) {
+      expect(await findCard()).toBeVisible()
+      expect(main().getByText('Page 1 of 1')).toBeVisible()
+    } else {
+      expect(await main().findByText('No upcoming events')).toBeVisible()
+      expect(main().queryByRole('navigation', { name: 'Event pagination' })).not.toBeInTheDocument()
+    }
+    expect(events).toHaveBeenCalledTimes(4)
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
   it('shows a loading state and then an empty state when no upcoming events exist', async () => {
     const result = pending<Response>()
     events.mockReturnValueOnce(result.promise)

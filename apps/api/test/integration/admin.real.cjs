@@ -359,11 +359,12 @@ scenario('dashboard pagination handles dismissal, successful deletion and an emp
   await clickButton('Refresh events')
   const empty = await browser.body(await exchange(from, list, 'GET', 200))
   assert.deepEqual([empty.data, empty.meta.total], [[], 20])
-  await textVisible('No upcoming events')
-  from = mark()
-  await clickButton('Previous')
-  await exchange(from, list, 'GET', 200)
+  await browser.until(async () => matching(from, list, 'GET').some(record =>
+    new URL(record.url).searchParams.get('page') === '1' && record.status === 200 && record.finished),
+  'Dashboard did not automatically fetch the last valid page')
+  await textVisible('Page 1 of 1')
   await cardText(created.eventCode, 'Available seats: 14')
+  check(!await evaluate('document.querySelector("main").innerText.includes("No upcoming events")'), 'Valid page displayed the empty collection message')
 })
 
 scenario('switching from ADMIN to USER hides administration and shows the updated event and inventory', async () => {
