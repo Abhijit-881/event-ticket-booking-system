@@ -108,6 +108,7 @@ async function openBrowser() {
     await send('Log.enable')
     return {
       close, messages, network, evaluate, until,
+      setTimezone: timezoneId => send('Emulation.setTimezoneOverride', { timezoneId }),
       async open(path, heading, state) {
         await evaluate('window.integrationOldDocument = true')
         await send('Page.navigate', { url: 'http://localhost:5173' + path })
@@ -132,9 +133,12 @@ async function openBrowser() {
         await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:3000' + path, requestStage: 'Response' }] })
         return {
           wait: () => until(async () => Boolean(paused), 'Expected real HTTP response was not held'),
-          async release() {
+          async release({ disconnect = false } = {}) {
             try {
-              if (paused) await send('Fetch.continueResponse', { requestId: paused })
+              if (paused) {
+                if (disconnect) await send('Fetch.failRequest', { requestId: paused, errorReason: 'ConnectionClosed' })
+                else await send('Fetch.continueResponse', { requestId: paused })
+              }
             } finally {
               await send('Fetch.disable')
               onPaused = undefined
