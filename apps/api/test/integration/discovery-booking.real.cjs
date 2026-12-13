@@ -28,6 +28,11 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
 })
 let browser, db, adminToken, userToken, failed, confirmed
 const retainedId = profile.INTEGRATION_BOOKING_EVENT_ID
+const retained = [
+  { eventId: retainedId, bookingId: profile.INTEGRATION_BOOKING_ID,
+    status: profile.INTEGRATION_CANCELLED_BOOKING_ID === profile.INTEGRATION_BOOKING_ID ? 'CANCELLED' : 'CONFIRMED' },
+  { eventId: profile.INTEGRATION_CONFIRMED_EVENT_ID, bookingId: profile.INTEGRATION_CONFIRMED_BOOKING_ID, status: 'CONFIRMED' },
+].filter(({ eventId, bookingId }) => eventId || bookingId)
 
 function scenario(name, runScenario) {
   void test(name, { timeout: 30_000 }, async () => {
@@ -112,8 +117,8 @@ async function clearFilters() {
   await validateCards(await browser.body(result), upcoming().slice(0, 20).map(event => event.id))
 }
 
-const upcoming = () => [...fixtures.future].sort((a, b) =>
-  a.eventDate.localeCompare(b.eventDate) || a.id.localeCompare(b.id))
+const eventOrder = (a, b) => a.eventDate.localeCompare(b.eventDate) || a.id.localeCompare(b.id)
+const upcoming = () => fixtures.future.filter(event => Date.parse(event.eventDate) > Date.now()).sort(eventOrder)
 
 async function details(event) {
   const from = marker()
@@ -142,18 +147,19 @@ function inventorySnapshot() {
 }
 
 before(async () => {
-  check(!keep || !retainedId, 'A booking fixture is already retained. Rerun without retention.')
+  check(!keep || retained.length === 0, 'A booking fixture is already retained. Rerun without retention.')
   if (keep) execFileSync('git', ['check-ignore', '-q', profileName], { cwd: apiDirectory, windowsHide: true })
   db = await openIntegrationDatabase()
   const accounts = await db.user.findMany({ select: { id: true, role: true, email: true } })
   check(accounts.length === 2 && accounts.some(user => user.id === profile.INTEGRATION_USER_ID && user.role === 'USER' && user.email === profile.INTEGRATION_USER_EMAIL) &&
     accounts.some(user => user.id === profile.INTEGRATION_ADMIN_ID && user.role === 'ADMIN' && user.email === profile.INTEGRATION_ADMIN_EMAIL), 'Expected the two Task 7.2 accounts')
-  const expectedExisting = retainedId ? 1 : 0
+  const expectedExisting = retained.length
   assert.equal(await db.event.count(), expectedExisting, 'Unexpected pre-existing integration event')
   assert.equal(await db.booking.count(), expectedExisting, 'Unexpected pre-existing integration booking')
-  if (retainedId) {
-    const previous = await db.booking.findUnique({ where: { id: profile.INTEGRATION_BOOKING_ID } })
-    check(previous?.eventId === retainedId && previous.status === 'CONFIRMED' &&
+  for (const fixture of retained) {
+    check(fixture.bookingId && fixture.eventId, 'Incomplete retained fixture identifiers')
+    const previous = await db.booking.findUnique({ where: { id: fixture.bookingId } })
+    check(previous?.eventId === fixture.eventId && previous.status === fixture.status &&
       previous.userId === profile.INTEGRATION_USER_ID, 'Existing retained fixture does not match the profile')
   }
   const login = await request('/api/auth/login', 'POST', { email: profile.INTEGRATION_ADMIN_EMAIL, password: profile.INTEGRATION_ADMIN_PASSWORD })
@@ -175,8 +181,8 @@ before(async () => {
     createEvent('page-' + index, { eventDate: year + '-05-20T' + String(index).padStart(2, '0') + ':00:00Z' })))
   check(filler.every(result => result.status === 'fulfilled'), 'Could not create all pagination fixtures')
   fixtures.future = [fixtures.primary, fixtures.boundary, fixtures.sold, fixtures.limited, ...filler.map(result => result.value)]
-  if (retainedId) {
-    const row = await db.event.findUnique({ where: { id: retainedId } })
+  for (const { eventId } of retained) {
+    const row = await db.event.findUniqueOrThrow({ where: { id: eventId } })
     fixtures.future.push({ ...row, eventDate: row.eventDate.toISOString() })
   }
   assert.equal((await book(fixtures.sold.id, 1, adminToken)).status, 201, 'Prepare a sold-out event through booking API')
@@ -261,16 +267,16 @@ scenario('real discovery filters encode input and use inclusive UTC date and Dec
   const boundary = fixtures.boundary.id
   assert.match(await filter({ name: 'cOnCeRt & kEyS ' + run }, [primary]), /%26/)
   assert.match(await filter({ venue: 'hAlL + sTaGe ' + run }, [primary]), /%2B/)
-  const music = upcoming().filter(event => event.category === 'Music').map(({ id }) => id)
-  await filter({ category: 'Music' }, music)
-  const onDay = upcoming().filter(event => event.eventDate.startsWith(day)).map(({ id }) => id)
-  await filter({ startDate: year + '-05-19' }, upcoming().filter(event => event.eventDate.slice(0, 10) > day).map(({ id }) => id))
-  await filter({ endDate: day }, [fixtures.past.id, ...onDay])
-  await filter({ minPrice: '199.99' }, music)
-  const capped = upcoming().filter(event => Number(event.ticketPrice) <= 199.99).slice(0, 19).map(({ id }) => id)
-  await filter({ maxPrice: '199.99' }, [fixtures.past.id, ...capped])
-  await filter({ startDate: day, endDate: day, minPrice: '199.99', maxPrice: '200' }, onDay)
-  check(music.includes(primary) && music.includes(boundary), 'UTC endpoints absent from boundary fixtures')
+  const all = [...fixtures.future, { ...fixtures.past, eventDate: fixtures.past.eventDate.toISOString() }].sort(eventOrder)
+  const ids = predicate => all.filter(predicate).slice(0, 20).map(({ id }) => id)
+  await filter({ category: 'Music' }, ids(event => event.category === 'Music'))
+  await filter({ startDate: year + '-05-19' }, ids(event => event.eventDate.slice(0, 10) > day))
+  await filter({ endDate: day }, ids(event => event.eventDate.slice(0, 10) <= day))
+  await filter({ minPrice: '199.99' }, ids(event => Number(event.ticketPrice) >= 199.99))
+  await filter({ maxPrice: '199.99' }, ids(event => Number(event.ticketPrice) <= 199.99))
+  const bounds = ids(event => event.eventDate.startsWith(day) && Number(event.ticketPrice) >= 199.99 && Number(event.ticketPrice) <= 200)
+  await filter({ startDate: day, endDate: day, minPrice: '199.99', maxPrice: '200' }, bounds)
+  check(bounds.includes(primary) && bounds.includes(boundary), 'UTC endpoints absent from boundary fixtures')
   await filter({ name: 'Concert & Keys ' + run, venue: 'Hall + Stage ' + run, category: 'Music',
     startDate: day, endDate: day, minPrice: '199.99', maxPrice: '199.99' }, [primary])
   await filter({ name: 'No match ' + run }, [])
