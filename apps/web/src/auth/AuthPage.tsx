@@ -8,20 +8,20 @@ import { useAuth } from './auth-context'
 
 type FormErrors = Partial<Record<'name' | 'email' | 'password', string>>
 
-function returnPath(value: unknown) {
+function returnPath(value: unknown, fallback: string) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
     /[\\\p{Cc}\s]|%(?![a-f\d]{2})/iu.test(value)) {
-    return '/events'
+    return fallback
   }
   const pathname = value.split(/[?#]/, 1)[0]
-  if (new URL(value, 'https://app.invalid').pathname !== pathname) return '/events'
+  if (new URL(value, 'https://app.invalid').pathname !== pathname) return fallback
   const routePath = pathname.replace(/\/+$/, '')
   const eventDetail = /^\/events\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(routePath)
-  if (eventDetail || ['/events', '/bookings', '/admin', '/admin/events/new'].includes(routePath) ||
+  if (eventDetail || ['/dashboard', '/events', '/bookings', '/account', '/admin', '/admin/events', '/admin/seats', '/admin/events/new'].includes(routePath) ||
     (matchPath('/admin/events/:id/edit', pathname) && !/%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(pathname))) {
     return value
   }
-  return '/events'
+  return fallback
 }
 
 function errorMessage(error: unknown, registering: boolean) {
@@ -89,9 +89,9 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
         if (controller.signal.aborted) return
         navigate('/login', { replace: true, state: { registered: true } })
       } else {
-        await login({ email, password }, controller.signal)
+        const user = await login({ email, password }, controller.signal)
         if (controller.signal.aborted) return
-        navigate(returnPath(state?.from), { replace: true })
+        navigate(returnPath(state?.from, user.role === 'ADMIN' ? '/admin' : '/events'), { replace: true })
       }
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error, registering))
@@ -102,24 +102,33 @@ export function AuthPage({ registering = false }: { registering?: boolean }) {
   }
 
   return (
-    <section className="mx-auto w-full max-w-md space-y-6 rounded-xl border border-divider bg-surface p-5 sm:p-8">
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-      {!registering && state?.registered === true && (
-        <p role="status" className="rounded-lg bg-success/10 p-3 text-sm">Your account is ready. Log in to continue.</p>
-      )}
-      {notice && <ErrorState message={notice} />}
-      <form className="space-y-4" noValidate onSubmit={submit}>
-        {registering && <Input label="Name" name="name" autoComplete="name" required error={errors.name} />}
-        <Input label="Email" name="email" type="email" autoComplete="email" required error={errors.email} />
-        <Input label="Password" name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required error={errors.password} />
-        <Button type="submit" className="w-full" isLoading={pending}>{title}</Button>
-      </form>
-      <p className="text-sm">
-        {registering ? 'Already have an account? ' : 'New to Incubyte Tickets? '}
-        <Link className="rounded-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to={registering ? '/login' : '/register'}>
-          {registering ? 'Log in' : 'Create account'}
-        </Link>
-      </p>
+    <section className="auth-scene">
+      <div className="auth-intro">
+        <p className="text-3xl font-bold tracking-tight sm:text-4xl">Find your next live event</p>
+        <p>Explore concerts, workshops and more, then keep all your tickets in one place.</p>
+      </div>
+      <div className="auth-form space-y-6">
+        <div className="page-heading">
+          <h1>{title}</h1>
+          <p>{registering ? 'Create your customer account to start booking tickets.' : 'Sign in to browse events and manage your tickets.'}</p>
+        </div>
+        {!registering && state?.registered === true && (
+          <p role="status" className="rounded-lg bg-success/10 p-3 text-sm">Your account is ready. Log in to continue.</p>
+        )}
+        {notice && <ErrorState message={notice} />}
+        <form className="space-y-4" noValidate onSubmit={submit}>
+          {registering && <Input label="Name" name="name" autoComplete="name" required error={errors.name} />}
+          <Input label="Email" name="email" type="email" autoComplete="email" required error={errors.email} />
+          <Input label="Password" name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required error={errors.password} />
+          <Button type="submit" className="w-full" isLoading={pending}>{title}</Button>
+        </form>
+        <p className="text-sm">
+          {registering ? 'Already have an account? ' : 'New to Incubyte Tickets? '}
+          <Link className="rounded-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" to={registering ? '/login' : '/register'}>
+            {registering ? 'Log in' : 'Create account'}
+          </Link>
+        </p>
+      </div>
     </section>
   )
 }

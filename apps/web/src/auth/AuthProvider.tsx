@@ -28,7 +28,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (typeof accessToken !== 'string' || !accessToken.trim() || (role !== 'USER' && role !== 'ADMIN')) {
         throw new ApiError('The API returned an invalid sign-in response.', { kind: 'http', status: 200 })
       }
-      updateSession({ user: { id, name, email, role, createdAt }, accessToken, version: ++sessionVersion.current })
+      const user = { id, name, email, role, createdAt }
+      updateSession({ user, accessToken, version: ++sessionVersion.current })
+      return user
     } finally {
       if (loginAttempt.current === attempt) loginAttempt.current = null
     }

@@ -3,17 +3,15 @@ import type { FC, ReactNode } from 'react'
 type AppLayoutProps = {
   header?: ReactNode
   children: ReactNode
+  workspace?: boolean
 }
 
-const container = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8'
-
-export const AppLayout: FC<AppLayoutProps> = ({ header, children }) => (
-  <div className="min-h-svh bg-background text-left font-sans text-base text-ink scheme-light">
+export const AppLayout: FC<AppLayoutProps> = ({ header, children, workspace = false }) => (
+  <div className={workspace ? 'app-frame workspace-frame' : 'app-frame public-frame'}>
+    <a href="#main-content" className="skip-link">Skip to content</a>
     {header != null && (
-      <header className="border-b border-divider bg-surface">
-        <div className={`${container} py-4`}>{header}</div>
-      </header>
+      <header className="app-rail">{header}</header>
     )}
-    <main className={`${container} py-6 sm:py-8`}>{children}</main>
+    <main id="main-content" tabIndex={-1} className="app-content">{children}</main>
   </div>
 )

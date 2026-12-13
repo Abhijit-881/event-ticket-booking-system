@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { LoadingState } from '../components/LoadingState'
 import { EventAvailability, EventFacts, eventLinkStyle } from './EventCard'
+import { EventArtwork } from './EventArtwork'
 import type { TicketEvent } from './event-types'
 import { useEventRequest } from './use-event-request'
 import { useEventStart } from './use-event-start'
@@ -23,23 +24,28 @@ export function EventDetailsPage() {
   const availabilityTime = started && event ? Date.parse(event.eventDate) : snapshot?.loadedAt ?? 0
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
+    <section className="space-y-5">
       <Link to="/events" className={eventLinkStyle}>Back to events</Link>
-      <div className="space-y-5 rounded-xl border border-divider bg-surface p-5 sm:p-8">
-        <h1 className="text-3xl font-bold tracking-tight wrap-anywhere">{event?.name ?? 'Event details'}</h1>
-        {!event && result.status === 'loading' && <LoadingState message="Loading event details…" />}
-        {!event && result.status === 'error' && (result.notFound
-          ? <EmptyState title="Event not found" description="This event may no longer be available." />
-          : <ErrorState message="Could not load event details." retry={{ label: 'Try again', onClick: retry }} />)}
-        {event && (
-          <>
-            <EventAvailability event={event} asOf={availabilityTime} />
-            {event.description?.trim() && <p className="whitespace-pre-wrap wrap-anywhere">{event.description}</p>}
-            <EventFacts event={event} showCapacity showTicketInfo={!isAuthenticated} />
-            <BookingSection event={event} inventory={result.status} refreshInventory={retry}
-              started={Date.parse(event.eventDate) <= availabilityTime} onStarted={markStarted} />
-          </>
-        )}
+      <div className="premium-panel detail-panel">
+        {event && <EventArtwork category={event.category} />}
+        <div className="detail-content">
+          <h1 className="text-3xl font-bold tracking-tight wrap-anywhere">{event?.name ?? 'Event details'}</h1>
+          {!event && result.status === 'loading' && <LoadingState message="Loading event details…" />}
+          {!event && result.status === 'error' && (result.notFound
+            ? <EmptyState title="Event not found" description="This event may no longer be available." />
+            : <ErrorState message="Could not load event details." retry={{ label: 'Try again', onClick: retry }} />)}
+          {event && (
+            <div className="detail-grid">
+              <div className="space-y-5">
+                <EventAvailability event={event} asOf={availabilityTime} />
+                {event.description?.trim() && <p className="whitespace-pre-wrap wrap-anywhere">{event.description}</p>}
+                <EventFacts event={event} showCapacity showTicketInfo={!isAuthenticated} />
+              </div>
+              <BookingSection event={event} inventory={result.status} refreshInventory={retry}
+                started={Date.parse(event.eventDate) <= availabilityTime} onStarted={markStarted} />
+            </div>
+          )}
+        </div>
       </div>
     </section>
   )

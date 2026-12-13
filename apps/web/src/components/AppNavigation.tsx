@@ -4,14 +4,21 @@ import { useAuth } from '../auth/auth-context'
 import { Button } from './Button'
 
 const guestLinks = [
-  { to: '/login', label: 'Log in' },
-  { to: '/register', label: 'Create account' },
+  { to: '/login', label: 'Log in', mark: '↗' },
+  { to: '/register', label: 'Create account', mark: '+' },
 ]
 const memberLinks = [
-  { to: '/events', label: 'Events' },
-  { to: '/bookings', label: 'My bookings' },
+  { to: '/dashboard', label: 'Dashboard', mark: '◫' },
+  { to: '/events', label: 'Events', mark: '◇' },
+  { to: '/bookings', label: 'My bookings', mark: '▤' },
+  { to: '/account', label: 'My Account', mark: '◉' },
 ]
-const adminLinks = [...memberLinks, { to: '/admin', label: 'Admin' }]
+const adminLinks = [
+  { to: '/admin', label: 'Admin', mark: '◫' },
+  { to: '/admin/events', label: 'Manage Events', mark: '▤' },
+  { to: '/admin/seats', label: 'Manage Seats', mark: '▦' },
+  ...memberLinks.filter(({ to }) => to !== '/dashboard'),
+]
 
 function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
   const { user, isAuthenticated, logout } = useAuth()
@@ -19,24 +26,27 @@ function NavigationLinks({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      {links.map(({ to, label }) => (
+      {links.map(({ to, label, mark }) => (
         <NavLink
           key={to}
           to={to}
           end
           onClick={onNavigate}
-          className="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+          className="rail-link"
         >
+          <span aria-hidden="true" className="rail-mark">{mark}</span>
           {label}
         </NavLink>
       ))}
       {isAuthenticated && (
-        <Button type="button" onClick={() => {
-          onNavigate()
-          logout()
-        }}>
-          Log out
-        </Button>
+        <div className="rail-session">
+          <span className="rail-avatar" aria-hidden="true">{user?.name.trim().charAt(0).toUpperCase()}</span>
+          <div className="min-w-0"><p className="rail-name">{user?.name}</p><p className="rail-role">{user?.role === 'ADMIN' ? 'Administrator' : 'Customer'}</p></div>
+          <button type="button" className="rail-logout" onClick={() => {
+            onNavigate()
+            logout()
+          }}>Log out</button>
+        </div>
       )}
     </>
   )
@@ -54,33 +64,36 @@ export function AppNavigation() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="rail-inner">
         <Link
           to="/events"
           onClick={() => setMenuOpen(false)}
-          className="rounded-sm text-lg font-bold tracking-tight text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          className="rail-brand"
         >
-          Incubyte Tickets
+          <span aria-hidden="true" className="brand-mark">i</span>
+          <span>Incubyte <strong>Tickets</strong></span>
         </Link>
-        <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary navigation" className="primary-nav">
           <NavigationLinks onNavigate={() => setMenuOpen(false)} />
         </nav>
         <Button
           ref={toggle}
           type="button"
-          className="md:hidden"
+          className="rail-toggle"
           aria-controls={menuId}
           aria-expanded={menuOpen}
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          {menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          {menuOpen ? 'Close' : 'Menu'}
         </Button>
       </div>
       <nav
         id={menuId}
         aria-label="Mobile navigation"
         hidden={!menuOpen}
-        className="mt-3 border-t border-divider pt-3 md:hidden"
+        className="mobile-nav"
+        onKeyDown={(event) => { if (event.key === 'Escape') closeMobileMenu() }}
       >
         <div className="grid gap-1">
           <NavigationLinks onNavigate={closeMobileMenu} />

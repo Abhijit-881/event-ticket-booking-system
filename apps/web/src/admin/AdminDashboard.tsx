@@ -11,14 +11,17 @@ import { useEventRequest } from '../events/use-event-request'
 import { EventActionDialog, type EventAction } from './EventActionDialog'
 import { adminLink, mutationFailure } from './event-admin'
 
-function ManagedEvent({ event, disabled, select }: {
+type View = 'dashboard' | 'events' | 'seats'
+
+function ManagedEvent({ event, disabled, select, seatsOnly }: {
   event: TicketEvent
+  seatsOnly: boolean
   disabled: boolean
   select: (action: EventAction) => void
 }) {
   const id = useId()
   return (
-    <article aria-labelledby={id} className="flex min-w-0 flex-col gap-4 rounded-xl border border-divider bg-surface p-5">
+    <article aria-labelledby={id} className="premium-panel flex min-w-0 flex-col gap-4">
       <div>
         <p className="text-sm text-secondary wrap-anywhere">{event.eventCode}</p>
         <h3 id={id} className="text-xl font-bold wrap-anywhere">{event.name}</h3>
@@ -31,10 +34,10 @@ function ManagedEvent({ event, disabled, select }: {
         <p>Unavailable seats: {event.totalSeats - event.availableSeats}</p>
       </div>
       <div className="mt-auto flex flex-wrap gap-2 border-t border-divider pt-3">
-        <Link to={'/admin/events/' + encodeURIComponent(event.id) + '/edit'} className={adminLink}>Edit</Link>
+        {!seatsOnly && <Link to={'/admin/events/' + encodeURIComponent(event.id) + '/edit'} className={adminLink}>Edit</Link>}
         <Button type="button" disabled={disabled} onClick={(e) => select({ type: 'seats', event, trigger: e.currentTarget })}>Add seats</Button>
-        <button type="button" disabled={disabled} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-danger focus-visible:outline-2 disabled:opacity-60"
-          onClick={(e) => select({ type: 'delete', event, trigger: e.currentTarget })}>Delete</button>
+        {!seatsOnly && <button type="button" disabled={disabled} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-danger focus-visible:outline-2 disabled:opacity-60"
+          onClick={(e) => select({ type: 'delete', event, trigger: e.currentTarget })}>Delete</button>}
       </div>
     </article>
   )
@@ -42,7 +45,7 @@ function ManagedEvent({ event, disabled, select }: {
 
 type Change = { event: TicketEvent; before: EventPageResult } | { deleted: true }
 
-function Dashboard() {
+function Dashboard({ view }: { view: View }) {
   const { authenticatedRequest } = useAuth()
   const { state } = useLocation()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -118,11 +121,18 @@ function Dashboard() {
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} ref={heading} className="text-3xl font-bold tracking-tight">Admin dashboard</h1>
-        <Link to="/admin/events/new" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Create event</Link>
+      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
+        <h1 tabIndex={-1} ref={heading}>{view === 'dashboard' ? 'Admin dashboard' : view === 'events' ? 'Manage Events' : 'Manage Seats'}</h1>
+        {view !== 'seats' && <Link to="/admin/events/new" className="hero-action">Create event</Link>}
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {view === 'dashboard' && result.status === 'ready' && (
+        <dl className="metric-grid">
+          <div className="metric-card"><dt>Upcoming events</dt><dd>{result.data.meta.total}</dd></div>
+          <div className="metric-card"><dt>Total seats on this page</dt><dd>{rows.reduce((sum, event) => sum + event.totalSeats, 0)}</dd></div>
+          <div className="metric-card"><dt>Available seats on this page</dt><dd>{rows.reduce((sum, event) => sum + event.availableSeats, 0)}</dd></div>
+        </dl>
+      )}
+      <div className="section-heading">
         <h2 className="text-xl font-bold">Upcoming events</h2>
         {data && <Button type="button" disabled={pending || result.status === 'loading'} onClick={retry}>Refresh events</Button>}
       </div>
@@ -133,8 +143,8 @@ function Dashboard() {
         retry={data ? undefined : { label: 'Try again', onClick: retry }} />}
       {result.status === 'cancelled' && !data && <Button type="button" onClick={retry}>Refresh events</Button>}
       {result.status === 'ready' && !rows.length && <EmptyState title="No upcoming events" description="Create an event to start selling tickets." />}
-      <div className="grid gap-4 md:grid-cols-2">
-        {rows.map((event) => <ManagedEvent key={event.id} event={event} select={setAction}
+      <div className="management-grid">
+        {rows.map((event) => <ManagedEvent key={event.id} event={event} select={setAction} seatsOnly={view === 'seats'}
           disabled={pending || result.status !== 'ready' || unverified[event.id] === data} />)}
       </div>
       {data && (data.meta.totalPages > 0 || page > 1) && (
@@ -152,7 +162,7 @@ function Dashboard() {
   )
 }
 
-export function AdminDashboard() {
+export function AdminDashboard({ view = 'dashboard' }: { view?: View }) {
   const { user, sessionVersion } = useAuth()
-  return <Dashboard key={sessionVersion ?? user?.id} />
+  return <Dashboard key={String(sessionVersion ?? user?.id) + view} view={view} />
 }

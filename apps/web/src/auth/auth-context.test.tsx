@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/api-client'
 import { AuthProvider } from './AuthProvider'
-import { useAuth, type AuthUser } from './auth-context'
+import { useAuth, type AuthSession, type AuthUser } from './auth-context'
 import { accessToken, credentials, mockedRequest, pending, profile } from './auth-test-helpers'
 
 vi.mock('../api/api-client', async (importOriginal) => ({
@@ -93,7 +93,7 @@ it('does not restore an authenticated session when a login response arrives afte
   const delayed = pending<unknown>()
   mockedRequest.mockReturnValueOnce(delayed.promise)
   const { result } = renderSession()
-  let login!: Promise<void>
+  let login!: ReturnType<AuthSession['login']>
   act(() => { login = result.current.login(credentials) })
   expect(mockedRequest).toHaveBeenCalledTimes(1)
   act(() => result.current.logout())
@@ -136,8 +136,8 @@ it('keeps the newer login when an earlier attempt resolves last', async () => {
   const { result } = renderSession()
 
   const nextToken = 'newer-synthetic-access-token'
-  let earlier!: Promise<void>
-  let later!: Promise<void>
+  let earlier!: ReturnType<AuthSession['login']>
+  let later!: ReturnType<AuthSession['login']>
   act(() => {
     earlier = result.current.login(credentials)
     later = result.current.login(credentials)
@@ -164,7 +164,7 @@ it('does not sign in when a cancelled login still returns a response', async () 
   mockedRequest.mockReturnValueOnce(response.promise)
   const { result } = renderSession()
 
-  let login!: Promise<void>
+  let login!: ReturnType<AuthSession['login']>
   act(() => { login = result.current.login(credentials, controller.signal) })
   const cancelled = expect(login).rejects.toMatchObject({ kind: 'aborted' })
   expect(mockedRequest).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({

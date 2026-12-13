@@ -78,10 +78,12 @@ export function EventsPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Events</h1>
-      <form aria-label="Filter events" onSubmit={apply} onReset={clear} className="space-y-4 rounded-xl border border-divider bg-surface p-5">
+      <div className="workspace-hero">
+        <div><h1>Events</h1><p>Explore upcoming events and find tickets by venue, category, date, or price.</p></div>
+      </div>
+      <form aria-label="Filter events" onSubmit={apply} onReset={clear} className="premium-panel space-y-4">
         {validation && <p role="alert" className="text-sm font-medium text-danger">{validation}</p>}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="filter-grid">
           {fields.map(([name, label, type]) => (
             <Input key={name} name={name} label={label} type={type} className="min-w-0"
               inputMode={name.endsWith('Price') ? 'decimal' : undefined} />
@@ -89,17 +91,17 @@ export function EventsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">Apply filters</Button>
-          <button type="reset" className="min-h-11 rounded-lg px-4 text-sm font-semibold text-primary hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Clear filters</button>
+          <button type="reset" className="secondary-action">Clear filters</button>
         </div>
       </form>
       {result.status === 'loading' && <LoadingState message="Loading events…" />}
       {result.status === 'error' && <ErrorState message="Could not load events." retry={{ label: 'Try again', onClick: retry }} />}
       {result.status === 'ready' && (result.data.data.length ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="event-grid">
             {result.data.data.map((event) => <EventCard key={event.id} event={event} asOf={result.loadedAt} />)}
           </div>
-          <nav aria-label="Event pagination" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-surface p-4">
+          <nav aria-label="Event pagination" className="premium-pagination">
             <p className="text-sm font-medium">Page {result.data.meta.page} of {result.data.meta.totalPages}</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" disabled={result.data.meta.page <= 1}

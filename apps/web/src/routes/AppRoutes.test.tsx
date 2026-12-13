@@ -36,7 +36,7 @@ function renderRoute(path: string) {
       createdAt: '2030-04-01T12:00:00.000Z',
     },
     accessToken: 'synthetic-routing-token',
-    async login() {},
+    async login() { throw new Error('Already signed in for this route test') },
     logout() {},
     async authenticatedRequest<T>(path: string) {
       if (path === '/api/bookings/me') return [] as T

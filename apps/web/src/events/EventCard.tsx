@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { StatusBadge } from '../components/StatusBadge'
 import { formatUtcDateTime } from './event-date'
 import { displayEventPrice } from './event-price'
+import { EventArtwork } from './EventArtwork'
 import type { TicketEvent } from './event-types'
 
 export function EventAvailability({ event, asOf }: { event: TicketEvent; asOf: number }) {
@@ -55,13 +56,14 @@ export const eventLinkStyle = 'inline-flex min-h-11 items-center rounded-md font
 export function EventCard({ event, asOf }: { event: TicketEvent; asOf: number }) {
   const title = useId()
   return (
-    <article aria-labelledby={title} className="flex min-w-0 flex-col gap-4 rounded-xl border border-divider bg-surface p-5">
-      <EventAvailability event={event} asOf={asOf} />
-      <h2 id={title} className="text-xl font-bold tracking-tight wrap-anywhere">{event.name}</h2>
-      <EventFacts event={event} />
-      <div className="mt-auto border-t border-divider pt-2">
-        <Link className={eventLinkStyle} to={'/events/' + event.id} aria-label={'View details for ' + event.name}>
-          View details
+    <article aria-labelledby={title} className="event-card">
+      <EventArtwork category={event.category} />
+      <div className="event-card-content">
+        <EventAvailability event={event} asOf={asOf} />
+        <h2 id={title} className="text-xl font-bold tracking-tight wrap-anywhere">{event.name}</h2>
+        <EventFacts event={event} />
+        <Link className="event-card-link" to={'/events/' + encodeURIComponent(event.id)} aria-label={'View details for ' + event.name}>
+          View details <span aria-hidden="true">↗</span>
         </Link>
       </div>
     </article>

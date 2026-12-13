@@ -86,8 +86,11 @@ function BookingDashboard({ user }: { user: AuthUser }) {
 
   return (
     <section className="space-y-6">
-      <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold tracking-tight">My bookings</h1>
-      <section aria-labelledby="booking-account-heading" className="space-y-3 rounded-xl border border-divider bg-surface p-5">
+      <div className="page-heading">
+        <h1 ref={heading} tabIndex={-1}>My bookings</h1>
+        <p>Review your tickets and manage eligible bookings.</p>
+      </div>
+      <section aria-labelledby="booking-account-heading" className="premium-panel space-y-3">
         <h2 id="booking-account-heading" className="text-lg font-bold">Account information</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt className="text-secondary">Name</dt><dd className="font-medium wrap-anywhere">{user.name}</dd></div>
@@ -116,7 +119,7 @@ function BookingDashboard({ user }: { user: AuthUser }) {
             <Link className={eventLinkStyle} to="/events">Discover events</Link>
           </div>
         )}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="management-grid">
           {bookings.map((booking) => (
             <BookingCard key={booking.id} booking={booking} loadedAt={snapshot?.loadedAt ?? 0}
               cancellationDisabled={pending || result.status !== 'ready' || needsVerification[booking.id] === snapshot?.data}

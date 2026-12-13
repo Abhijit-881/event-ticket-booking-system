@@ -141,10 +141,13 @@ export function EventEditor() {
   const { id } = useParams()
   const { sessionVersion, user } = useAuth()
   return (
-    <section className="mx-auto max-w-3xl space-y-5">
+    <section className="max-w-4xl space-y-5">
       <Link to="/admin" className={adminLink}>Back to admin dashboard</Link>
-      <div className="space-y-5 rounded-xl border border-divider bg-surface p-5 sm:p-8">
-        <h1 className="text-3xl font-bold tracking-tight">{id ? 'Edit event' : 'Create event'}</h1>
+      <div className="premium-panel space-y-6">
+        <div className="page-heading">
+          <h1>{id ? 'Edit event' : 'Create event'}</h1>
+          <p>{id ? 'Update event information and capacity.' : 'Set the event details, ticket price and initial capacity.'}</p>
+        </div>
         {id ? <EditEvent key={sessionVersion ?? user?.id} id={id} /> : <EventForm key={sessionVersion ?? user?.id} />}
       </div>
     </section>
