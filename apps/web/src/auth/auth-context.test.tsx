@@ -1,9 +1,9 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/api-client'
 import { AuthProvider } from './AuthProvider'
 import { useAuth, type AuthSession, type AuthUser } from './auth-context'
-import { accessToken, credentials, mockedRequest, pending, profile } from './auth-test-helpers'
+import { accessToken, credentials, mockedRequest, pending, profile, syntheticToken } from './auth-test-helpers'
 
 vi.mock('../api/api-client', async (importOriginal) => ({
   ...await importOriginal<typeof import('../api/api-client')>(),
@@ -16,6 +16,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
   sessionStorage.clear()
@@ -44,7 +45,9 @@ it('starts anonymously even when browser storage contains a fabricated session',
   expect(mockedRequest).not.toHaveBeenCalled()
 })
 
-it.each(['USER', 'ADMIN'] as const)('keeps the %s profile and token only in memory', async (role) => {
+const storageKey = 'incubyte.accessToken'
+
+it.each(['USER', 'ADMIN'] as const)('stores only the %s token and restores the profile from the API', async (role) => {
   const user: AuthUser = { ...profile, role }
   const storageWrite = vi.spyOn(Storage.prototype, 'setItem')
   const cookieWrite = vi.spyOn(Document.prototype, 'cookie', 'set')
@@ -55,11 +58,15 @@ it.each(['USER', 'ADMIN'] as const)('keeps the %s profile and token only in memo
   expect(result.current.user).toEqual(user)
   expect(result.current.accessToken).toBe(accessToken)
   expect(JSON.stringify(result.current)).not.toContain(credentials.password)
-  expect(storageWrite).not.toHaveBeenCalled()
+  expect(storageWrite).toHaveBeenCalledExactlyOnceWith(storageKey, accessToken)
+  expect(localStorage).toHaveLength(0)
   expect(cookieWrite).not.toHaveBeenCalled()
 
   unmount()
-  expect(renderSession().result.current).toMatchObject({ user: null, accessToken: null })
+  mockedRequest.mockResolvedValueOnce(user)
+  const restored = renderSession()
+  await waitFor(() => expect(restored.result.current).toMatchObject({ user, accessToken }))
+  expect(mockedRequest).toHaveBeenLastCalledWith('/api/v1/auth/me', expect.objectContaining({ accessToken }))
 })
 
 it('passes the current bearer token through the API client and clears state on logout', async () => {
@@ -71,6 +78,7 @@ it('passes the current bearer token through the API client and clears state on l
   expect(mockedRequest).toHaveBeenLastCalledWith('/api/v1/auth/me', expect.objectContaining({ accessToken }))
   act(() => result.current.logout())
   expect(result.current).toMatchObject({ user: null, accessToken: null })
+  expect(sessionStorage.getItem(storageKey)).toBeNull()
 })
 
 it.each([401, 403])('preserves the API error and applies the correct session policy for HTTP %i', async (status) => {
@@ -87,6 +95,19 @@ it.each([401, 403])('preserves the API error and applies the correct session pol
   expect(result.current).toMatchObject(status === 401
     ? { user: null, accessToken: null }
     : { user: profile, accessToken })
+  expect(sessionStorage.getItem(storageKey)).toBe(status === 401 ? null : accessToken)
+})
+
+it('clears the running session and stored token when the JWT expires', async () => {
+  vi.useFakeTimers()
+  const shortToken = syntheticToken(Math.floor(Date.now() / 1000) + 2)
+  mockedRequest.mockResolvedValueOnce({ ...profile, accessToken: shortToken })
+  const { result } = renderSession()
+  await act(async () => result.current.login(credentials))
+  expect(result.current.isAuthenticated).toBe(true)
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(result.current.isAuthenticated).toBe(false)
+  expect(sessionStorage.getItem(storageKey)).toBeNull()
 })
 
 it('does not restore an authenticated session when a login response arrives after logout', async () => {
@@ -116,7 +137,7 @@ it('does not let an earlier session’s late 401 clear a newer session', async (
   const request = result.current.authenticatedRequest('/api/bookings/me')
   const error = httpError(401)
   const rejection = expect(request).rejects.toBe(error)
-  const nextToken = 'new-synthetic-access-token'
+  const nextToken = syntheticToken(undefined, 'new-fixture')
   act(() => result.current.logout())
   mockedRequest.mockResolvedValueOnce({ ...profile, accessToken: nextToken })
   await act(async () => result.current.login(credentials))
@@ -127,6 +148,7 @@ it('does not let an earlier session’s late 401 clear a newer session', async (
     await rejection
   })
   expect(result.current).toMatchObject({ user: profile, accessToken: nextToken })
+  expect(sessionStorage.getItem(storageKey)).toBe(nextToken)
 })
 
 it('keeps the newer login when an earlier attempt resolves last', async () => {
@@ -135,7 +157,7 @@ it('keeps the newer login when an earlier attempt resolves last', async () => {
   mockedRequest.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
   const { result } = renderSession()
 
-  const nextToken = 'newer-synthetic-access-token'
+  const nextToken = syntheticToken(undefined, 'newer-fixture')
   let earlier!: ReturnType<AuthSession['login']>
   let later!: ReturnType<AuthSession['login']>
   act(() => {

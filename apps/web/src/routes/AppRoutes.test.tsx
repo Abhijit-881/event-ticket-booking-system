@@ -55,15 +55,15 @@ function renderRoute(path: string) {
 }
 
 describe('Application routes', () => {
-  it('redirects the root route to events', async () => {
+  it('redirects a signed-in customer from the root route to their dashboard', async () => {
     renderRoute('/')
 
     await waitFor(() => {
       expect(
         screen.getByRole('status', { name: 'Current route' }),
-      ).toHaveTextContent(/^\/events$/)
+      ).toHaveTextContent(/^\/dashboard$/)
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Customer dashboard' })).toBeVisible()
   })
 
   it.each([

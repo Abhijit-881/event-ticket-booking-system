@@ -18,7 +18,12 @@ export const profile: AuthUser = {
   role: 'USER',
   createdAt: '2030-04-01T12:00:00.000Z',
 }
-export const accessToken = 'synthetic-access-token'
+export function syntheticToken(expiresAt = Math.floor(Date.now() / 1000) + 3600, signature = 'fixture') {
+  return btoa('{"alg":"HS256"}').replace(/=+$/, '') + '.' +
+    btoa(JSON.stringify({ sub: profile.id, exp: expiresAt })).replace(/=+$/, '') + '.' + signature
+}
+
+export const accessToken = syntheticToken()
 export const mockedRequest = vi.mocked(request)
 
 function LocationProbe() {
