@@ -40,7 +40,9 @@ The images under `apps/web/public/art/` are original illustrative assets generat
 
 Create Event and Edit Event share a date calendar and separate hour, minute and AM/PM controls. The preview shows IST, while the API still receives a UTC timestamp. An unchanged edit keeps its original seconds and milliseconds. [Desktop screenshot](screenshots/event-schedule-desktop.png) · [Mobile screenshot](screenshots/event-schedule-mobile.png)
 
-## Acceptance results
+## Historical redesign acceptance results
+
+See the [final test report](submission-verification.md) for the frozen TicketFlow release and the Phase 9 capture run.
 
 | Check | Result |
 | --- | --- |
