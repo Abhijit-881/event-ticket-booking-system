@@ -57,6 +57,11 @@ function Dashboard() {
   const load = useCallback((signal: AbortSignal) =>
     authenticatedRequest<EventPageResult>('/api/events', { signal, query: { page, limit: 20 } }), [authenticatedRequest, page])
   const { result, lastReady, retry } = useEventRequest(load)
+  if (result.status === 'ready') {
+    const lastPage = Math.max(1, result.data.meta.totalPages)
+    // An external deletion can make the current page invalid between reads.
+    if (page > lastPage) setPage(lastPage)
+  }
   const snapshot = result.status === 'ready' ? result : lastReady
   const data = snapshot?.data
   const rows = (data?.data ?? []).flatMap((event) => {
