@@ -7,7 +7,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Input } from '../components/Input'
 import { LoadingState } from '../components/LoadingState'
 import { StatusBadge } from '../components/StatusBadge'
-import { eventLinkStyle } from '../events/EventCard'
+import { bookingSectionId, eventLinkStyle } from '../events/EventCard'
 import { displayEventPrice } from '../events/event-price'
 import type { TicketEvent } from '../events/event-types'
 import type { Booking } from './booking-types'
@@ -110,7 +110,7 @@ function BookingForm({ event, started, onStarted, inventory, refreshInventory }:
   }
 
   return (
-    <section aria-labelledby={heading} className="space-y-4 rounded-xl border border-divider bg-background p-4 sm:p-5">
+    <section id={bookingSectionId} tabIndex={-1} aria-labelledby={heading} className="space-y-4 rounded-xl border border-divider bg-background p-4 sm:p-5">
       <h2 id={heading} className="text-xl font-bold">Book tickets</h2>
       <p className="text-sm text-secondary">
         {inventory === 'ready' ? event.availableSeats + ' seats available' : 'Seat availability pending'} · {displayEventPrice(event.ticketPrice)} per ticket
@@ -157,9 +157,14 @@ function BookingForm({ event, started, onStarted, inventory, refreshInventory }:
 export function BookingSection(props: BookingSectionProps) {
   const { isAuthenticated, accessToken, sessionVersion } = useAuth()
   const { pathname, search, hash } = useLocation()
+
+  useEffect(() => {
+    if (hash === '#' + bookingSectionId) document.getElementById(bookingSectionId)?.focus()
+  }, [hash, isAuthenticated])
+
   if (!isAuthenticated) {
     return !props.started && props.event.availableSeats > 0 ? (
-      <Link className={eventLinkStyle} to="/login" state={{ from: pathname + search + hash }}>Sign in to book tickets</Link>
+      <Link id={bookingSectionId} className={eventLinkStyle} to="/login" state={{ from: pathname + search + hash }}>Sign in to book tickets</Link>
     ) : null
   }
   return <BookingForm key={sessionVersion ?? accessToken} {...props} />

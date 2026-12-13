@@ -1,5 +1,7 @@
 # GitHub Actions CI and production deployments
 
+The frozen TicketFlow release, test totals, and production checks are recorded in the [final verification report](submission-verification.md).
+
 The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes, pull requests targeting `main`, and manual dispatch. It uses Node.js 24.21.0, the pnpm version pinned in the root `package.json`, and a frozen lockfile. The **CI required** job succeeds when both mandatory jobs pass.
 
 | Job | Verification |

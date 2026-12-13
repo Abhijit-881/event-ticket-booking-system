@@ -18,7 +18,7 @@ Customers sign in at `/login` and land on their dashboard, with links to Explore
 | Edit Event | [1440 px](screenshots/edit-event-desktop.png) | [390 px](screenshots/edit-event-mobile.png) |
 | Manage Seats | [1440 px](screenshots/manage-seats-desktop.png) | [390 px](screenshots/manage-seats-mobile.png) |
 
-The screenshots use synthetic events, accounts and bookings served by the API. The event images are bundled locally.
+The screenshots use synthetic accounts, events and bookings. The refreshed customer dashboard and Explore Events captures use a loopback mock API to show the Book control on available and sold-out events. The other current gallery captures use the guarded local integration database. The event images are bundled locally.
 
 The TicketFlow login screens adapt Claude’s holographic design handoff. Both portals use the CSS-rendered ticket and its foil animation. At narrow widths the sign-in form comes first, with the ticket underneath. The animation and button movement respect reduced-motion preferences. The locally hosted [Sora font](https://fontsource.org/fonts/sora/about) is distributed with its [SIL Open Font License](../apps/web/public/fonts/Sora-OFL.txt).
 
@@ -40,7 +40,9 @@ The images under `apps/web/public/art/` are original illustrative assets generat
 
 Create Event and Edit Event share a date calendar and separate hour, minute and AM/PM controls. The preview shows IST, while the API still receives a UTC timestamp. An unchanged edit keeps its original seconds and milliseconds. [Desktop screenshot](screenshots/event-schedule-desktop.png) · [Mobile screenshot](screenshots/event-schedule-mobile.png)
 
-## Acceptance results
+## Historical redesign acceptance results
+
+See the [final test report](submission-verification.md) for the frozen TicketFlow release and the Phase 9 capture run.
 
 | Check | Result |
 | --- | --- |

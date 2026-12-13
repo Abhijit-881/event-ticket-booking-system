@@ -19,11 +19,16 @@ The React and TypeScript application lives in `apps/web`. Vite starts the develo
 | --- | --- | --- |
 | `/` | Anyone | Opens the matching dashboard after sign-in |
 | `/register` | Public | Creates a regular user and returns to login |
-| `/login` | Public | Signs in and returns to an approved internal destination or `/events` |
+| `/login` | Public | Customer sign-in. Opens `/dashboard` by default, or the appropriate admin portal for an administrator. |
+| `/admin/login` | Public | Administrator sign-in. Opens `/admin` by default and rejects customer accounts. |
+| `/dashboard` | Signed in | Customer workspace with upcoming events and booking activity |
 | `/events` | Signed in | Lists upcoming events and supports filtering and pagination |
 | `/events/:id` | Public | Shows event details. Booking requires sign-in. |
 | `/bookings` | Signed in | Shows the caller's booking history and eligible cancellation actions |
+| `/account` | Signed in | Shows the current account profile |
 | `/admin` | ADMIN | Shows upcoming events and management actions |
+| `/admin/events`, `/admin/seats` | ADMIN | Opens event management or seat management |
+| `/admin/account` | ADMIN | Shows the administrator account profile |
 | `/admin/events/new` | ADMIN | Creates an event |
 | `/admin/events/:id/edit` | ADMIN | Loads an event and submits a full update |
 | `/unauthorized` | Public | Displays the access-denied page |
@@ -35,7 +40,7 @@ React Context provides the current user, access token, and login, logout, and au
 
 Scripts running on the frontend origin can read `sessionStorage`. An XSS vulnerability could expose the bearer token. The application retains no password or profile in storage and does not extend the JWT expiry or renew it automatically. Client logout removes the local token. A copied token can still be used until its original expiry if the API accepts it.
 
-Route guards and navigation use the session role. Login checks the original return URL before matching its path against approved routes. Valid trailing slashes, query strings, and fragments are preserved. External and malformed destinations fall back to `/events`. Backend guards enforce authorization independently of the frontend.
+Route guards and navigation use the session role. Login checks the original return URL before matching its path against approved routes. Valid trailing slashes, query strings, and fragments are preserved. External and malformed destinations fall back to `/dashboard` for customers or `/admin` for administrators. Backend guards enforce authorization independently of the frontend.
 
 The shared client uses native Fetch for JSON, bearer headers, query encoding, and cancellation. It requires an HTTP(S) origin in `VITE_API_BASE_URL`, uses explicit versioned and unversioned paths, rejects redirects, and omits cookies. It handles empty `204` responses and exposes HTTP status to feature code so screens can use safe, action-specific feedback. A protected `401` clears the session that issued the request. A `403` leaves that session intact. The client does not automatically retry writes.
 
@@ -48,8 +53,8 @@ The shared client uses native Fetch for JSON, bearer headers, query encoding, an
 
 ## Reliability and accessibility
 
-Read effects cancel obsolete requests with `AbortController` and ignore late results. Session-scoped booking and admin views discard responses from earlier sessions. Pending controls and synchronous in-flight checks prevent repeated clicks from sending duplicate writes within the active view. An uncertain outcome prompts the user to check booking history or refresh the relevant records before retrying. Persistent duplicate-purchase prevention across reloads is a Phase 7 review item.
+Read effects cancel obsolete requests with `AbortController` and ignore late results. Session-scoped booking and admin views discard responses from earlier sessions. Pending controls and synchronous in-flight checks prevent repeated clicks from sending duplicate writes within the active view. An uncertain outcome prompts the user to check booking history or refresh the relevant records before retrying.
 
-Tailwind v4 tokens in `src/index.css` supply common colors and typography. Reusable components keep form labels, linked validation errors, loading announcements, error messages, empty states, and text status labels consistent. Responsive grids and wrapping keep long names, booking codes, and exact totals readable. Mobile navigation exposes its expanded state. Dialogs support keyboard dismissal when idle and restore focus when closed. Shared utilities display event times in UTC and preserve stored decimal text.
+Tailwind v4 tokens in `src/index.css` supply common colors and typography. Reusable components keep form labels, linked validation errors, loading announcements, error messages, empty states, and text status labels consistent. Responsive grids and wrapping keep long names, booking codes, and exact totals readable. Mobile navigation exposes its expanded state. Dialogs support keyboard dismissal when idle and restore focus when closed. Event cards display IST. Event details and booking history display UTC. Ticket amounts preserve stored decimal text.
 
 See the [frontend verification report](frontend-test-report.md) for test scope and browser evidence.

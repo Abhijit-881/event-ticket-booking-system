@@ -5,6 +5,7 @@ import { formatCardDateTime, formatUtcDateTime } from './event-date'
 import { displayEventPrice } from './event-price'
 import { EventArtwork } from './EventArtwork'
 import type { TicketEvent } from './event-types'
+import { useEventStart } from './use-event-start'
 
 export function EventAvailability({ event, asOf }: { event: TicketEvent; asOf: number }) {
   const started = Date.parse(event.eventDate) <= asOf
@@ -52,16 +53,23 @@ export function EventFacts({ event, showCapacity = false, showTicketInfo = true 
 }
 
 export const eventLinkStyle = 'inline-flex min-h-11 items-center rounded-md font-semibold text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+export const bookingSectionId = 'book-tickets'
 
 export function EventCard({ event, asOf }: { event: TicketEvent; asOf: number }) {
   const title = useId()
+  const { started } = useEventStart(event.eventDate)
+  const start = Date.parse(event.eventDate)
+  const unavailable = started || start <= asOf || event.availableSeats <= 0
+  const detailPath = '/events/' + encodeURIComponent(event.id)
+  const bookLabel = 'Book ' + event.name
+
   return (
     <article aria-labelledby={title} className="event-card">
       <EventArtwork category={event.category} />
       <div className="event-card-content">
         <div className="event-card-status">
           <span className="event-card-category" title={event.category}>{event.category}</span>
-          <EventAvailability event={event} asOf={asOf} />
+          <EventAvailability event={event} asOf={started ? Math.max(start, asOf) : asOf} />
         </div>
         <h2 id={title} className="event-card-title" title={event.name}>{event.name}</h2>
         <div className="event-card-meta">
@@ -82,9 +90,16 @@ export function EventCard({ event, asOf }: { event: TicketEvent; asOf: number })
             <strong>{displayEventPrice(event.ticketPrice)}</strong>
             <span>{event.availableSeats} seats available</span>
           </div>
-          <Link className="event-card-link" to={'/events/' + encodeURIComponent(event.id)} aria-label={'View details for ' + event.name}>
-            View details
-          </Link>
+          <div className="event-card-actions">
+            <Link className="event-card-link event-card-details" to={detailPath} aria-label={'View details for ' + event.name}>
+              View details
+            </Link>
+            {unavailable ? (
+              <button className="event-card-link" type="button" aria-label={bookLabel} disabled>Book</button>
+            ) : (
+              <Link className="event-card-link" to={detailPath + '#' + bookingSectionId} aria-label={bookLabel}>Book</Link>
+            )}
+          </div>
         </div>
       </div>
     </article>

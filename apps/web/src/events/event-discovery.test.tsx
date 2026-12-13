@@ -119,6 +119,23 @@ function expectEventDate(container: HTMLElement) {
 }
 
 describe('upcoming event listing', () => {
+  it('opens and focuses the existing booking section from an available event card', async () => {
+    fetchMock.mockResolvedValueOnce(page()).mockResolvedValueOnce(Response.json(event))
+    const { user } = await renderDiscovery()
+    const card = within(await screen.findByRole('article', { name: event.name }))
+    const book = card.getByRole('link', { name: 'Book ' + event.name })
+    expect(book).toBeVisible()
+    expect(card.getByRole('link', { name: 'View details for ' + event.name })).toHaveAttribute('href', detailsRoute)
+
+    await user.click(book)
+
+    const booking = await screen.findByRole('region', { name: 'Book tickets' })
+    expect(booking).toHaveFocus()
+    expect(within(booking).getByLabelText('Ticket quantity')).toBeEnabled()
+    expectGet(1, details, {}, false)
+    expect(requests.every(request => request.method === 'GET')).toBe(true)
+  })
+
   it('uses the authenticated default request and renders an event card from the response', async () => {
     fetchMock.mockResolvedValueOnce(page())
     await renderDiscovery()
@@ -138,7 +155,7 @@ describe('upcoming event listing', () => {
     fetchMock.mockResolvedValueOnce(page()).mockResolvedValueOnce(Response.json(event))
     const { user } = await renderDiscovery()
 
-    const link = within(screen.getByRole('article', { name: event.name })).getByRole('link', { name: /details|evening concert/i })
+    const link = within(screen.getByRole('article', { name: event.name })).getByRole('link', { name: 'View details for ' + event.name })
     expect(link).toHaveAttribute('href', detailsRoute)
     await user.click(link)
     expect(new URL(requests[1].url).pathname).toBe(details)
