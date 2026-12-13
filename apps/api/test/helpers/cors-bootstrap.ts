@@ -2,7 +2,18 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Server } from 'node:http';
-import { PrismaService } from '../../src/prisma/prisma.service';
+
+// Prisma's generated client can load the API's .env at import time. Preserve
+// the child's explicit CORS settings so the missing-config case stays isolated.
+const corsKeys = ['CORS_ALLOWED_ORIGINS', 'CORS_ALLOW_CREDENTIALS'] as const;
+const corsEnv = corsKeys.map((key) => process.env[key]);
+const { PrismaService } =
+  require('../../src/prisma/prisma.service') as typeof import('../../src/prisma/prisma.service');
+for (const [index, key] of corsKeys.entries()) {
+  const value = corsEnv[index];
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
 
 // These HTTP cases use routes that can respond without a database query.
 PrismaService.prototype.onModuleInit = async () => {};
