@@ -114,45 +114,45 @@ export function AuthPage({ mode = 'customer' }: { mode?: 'customer' | 'admin' | 
   }
 
   return (
-    <section className={registering ? 'auth-scene' : 'eventora-login'}>
+    <section className={registering ? 'auth-scene' : 'ticketflow-login'}>
       {registering && (
         <div className="auth-intro">
-          <p className="text-3xl font-bold tracking-tight sm:text-4xl">Find your next live event</p>
+          <p className="text-3xl font-bold tracking-tight sm:text-4xl">Discover. Book. Experience.</p>
           <p>Explore concerts, workshops and more, then keep all your tickets in one place.</p>
         </div>
       )}
-      <div className={registering ? 'auth-form space-y-6' : 'eventora-login-panel'}>
+      <div className={registering ? 'auth-form space-y-6' : 'ticketflow-login-panel'}>
         {registering ? (
           <div className="page-heading">
             <h1>{title}</h1>
             <p>Create your customer account to start booking tickets.</p>
           </div>
         ) : (
-          <div className="eventora-login-heading">
-            <h1 className="eventora-login-ring"><span>{title}</span></h1>
-            <p className="eventora-login-display" aria-hidden="true">{admin ? 'Own the show.' : 'Shine on.'}<br />Sign in.</p>
-            <p className="eventora-login-summary">{admin ? 'Sign in with your administrator account to manage events and ticket inventory.' : 'Pick up where you left off with your bookings.'}</p>
+          <div className="ticketflow-login-heading">
+            <h1 className="ticketflow-login-ring"><span>{title}</span></h1>
+            <p className="ticketflow-login-display" aria-hidden="true">{admin ? 'Own the show.' : 'Shine on.'}<br />Sign in.</p>
+            <p className="ticketflow-login-summary">{admin ? 'Sign in with your administrator account to manage events and ticket inventory.' : 'Discover. Book. Experience.'}</p>
           </div>
         )}
         {mode === 'customer' && state?.registered === true && (
           <p role="status" className="rounded-lg bg-success/10 p-3 text-sm">Your account is ready. Log in to continue.</p>
         )}
         {notice && <ErrorState message={notice} />}
-        <form className={registering ? 'space-y-4' : 'eventora-login-fields'} noValidate onSubmit={submit}>
+        <form className={registering ? 'space-y-4' : 'ticketflow-login-fields'} noValidate onSubmit={submit}>
           {registering && <Input label="Name" name="name" autoComplete="name" required error={errors.name} />}
           <Input label="Email" name="email" type="email" autoComplete="email" placeholder={registering ? undefined : 'you@example.com'} required error={errors.email} />
-          <div className={registering ? undefined : 'eventora-password'}>
+          <div className={registering ? undefined : 'ticketflow-password'}>
             <Input id={passwordId} label="Password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'} placeholder={registering ? undefined : 'Your password'} required error={errors.password} />
             {!registering && (
-              <button type="button" className="eventora-password-toggle" aria-controls={passwordId} onClick={() => setShowPassword((visible) => !visible)}>
+              <button type="button" className="ticketflow-password-toggle" aria-controls={passwordId} onClick={() => setShowPassword((visible) => !visible)}>
                 <span className="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span>
                 <span aria-hidden="true">{showPassword ? 'Hide' : 'Show'}</span>
               </button>
             )}
           </div>
-          <Button type="submit" className={registering ? 'w-full' : 'eventora-login-submit'} isLoading={pending}>{registering ? title : 'Log in'}</Button>
+          <Button type="submit" className={registering ? 'w-full' : 'ticketflow-login-submit'} isLoading={pending}>{registering ? title : 'Log in'}</Button>
         </form>
-        <div className={registering ? 'space-y-3 text-sm' : 'eventora-login-links'}>
+        <div className={registering ? 'space-y-3 text-sm' : 'ticketflow-login-links'}>
           {admin ? <Link className={linkStyle} to="/login">Back to Customer Login</Link> : (
             <p>
               {registering ? 'Already have an account? ' : 'New? '}

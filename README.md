@@ -1,8 +1,10 @@
-﻿# Incubyte Event Ticket Booking System
+﻿# TicketFlow — Event Ticket Booking System
 
 [![CI](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml)
 
-An event ticket booking assessment with a browser interface for discovering events, booking and cancelling tickets, and managing events and seat capacity as an administrator.
+**Discover. Book. Experience.**
+
+Discover events, book and cancel tickets, or manage events and seat capacity as an administrator.
 
 ## Stack
 - Frontend: React, TypeScript, Vite, React Router, Tailwind CSS v4
@@ -36,7 +38,7 @@ The frontend includes separate customer and administrator navigation, personaliz
 
 [View the desktop and mobile gallery](docs/premium-redesign.md).
 
-| Eventora customer sign-in | Eventora administrator sign-in |
+| TicketFlow customer sign-in | TicketFlow administrator sign-in |
 | --- | --- |
 | [Desktop screenshot](docs/screenshots/login-desktop.png) · [Mobile screenshot](docs/screenshots/login-mobile.png) | [Desktop screenshot](docs/screenshots/admin-login-desktop.png) · [Mobile screenshot](docs/screenshots/admin-login-mobile.png) |
 

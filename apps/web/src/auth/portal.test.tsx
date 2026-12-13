@@ -63,7 +63,7 @@ it('signs an administrator into the admin workspace, with no customer links, the
   const user = signIn('/admin/login', 'ADMIN')
   await submit(user)
   expect(await main().findByRole('heading', { name: 'Admin dashboard' })).toBeVisible()
-  expect(within(screen.getByRole('banner')).getByRole('link', { name: /Admin Portal/ })).toHaveAttribute('href', '/admin')
+  expect(within(screen.getByRole('banner')).getByRole('link', { name: 'TicketFlow Admin Portal' })).toHaveAttribute('href', '/admin')
   const links = nav().getAllByRole('link')
   expect(links.map(link => link.getAttribute('href'))).toEqual(['/admin', '/admin/events', '/admin/events/new', '/admin/seats', '/admin/account'])
   expect(nav().getByRole('link', { name: 'Dashboard', current: 'page' })).toBeVisible()

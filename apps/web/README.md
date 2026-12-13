@@ -1,4 +1,6 @@
-# Incubyte frontend
+# TicketFlow frontend
+
+**Discover. Book. Experience.**
 
 Register or sign in to browse, search, and filter upcoming events. Event details show price and availability. Signed-in users can choose a ticket quantity, receive a booking confirmation, and view or cancel eligible bookings from My Bookings. Administrators can create and edit events, delete eligible events, and add seats from the admin dashboard.
 

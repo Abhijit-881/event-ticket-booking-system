@@ -1,4 +1,4 @@
-# Premium Indigo frontend
+# TicketFlow frontend gallery
 
 Customers sign in at `/login` and land on their dashboard, with links to Explore Events, My Bookings and My Account. Administrators sign in at `/admin/login` and land in the Admin Portal, with links for managing events, creating events, managing seats and viewing their account. Both forms use the existing API and its role checks. See [local administrator setup](backend-setup.md#create-the-first-local-administrator) for provisioning and testing both roles. Dashboard counts come from the API. Administrator seat totals describe the current page.
 
@@ -20,9 +20,11 @@ Customers sign in at `/login` and land on their dashboard, with links to Explore
 
 The screenshots use synthetic events, accounts and bookings served by the API. The event images are bundled locally.
 
-The Eventora login screens adapt Claude’s holographic design handoff. Both portals use the CSS-rendered ticket and its foil animation. At narrow widths the sign-in form comes first, with the ticket underneath. The animation and button movement respect reduced-motion preferences. The locally hosted [Sora font](https://fontsource.org/fonts/sora/about) is distributed with its [SIL Open Font License](../apps/web/public/fonts/Sora-OFL.txt).
+The TicketFlow login screens adapt Claude’s holographic design handoff. Both portals use the CSS-rendered ticket and its foil animation. At narrow widths the sign-in form comes first, with the ticket underneath. The animation and button movement respect reduced-motion preferences. The locally hosted [Sora font](https://fontsource.org/fonts/sora/about) is distributed with its [SIL Open Font License](../apps/web/public/fonts/Sora-OFL.txt).
 
 ### Compact event cards
+
+These before-and-after screenshots record the original event-card redesign and retain the branding from that release.
 
 | Explore Events viewport | Before | After |
 | --- | --- | --- |

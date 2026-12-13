@@ -79,12 +79,8 @@ export function AppNavigation({ holographicLogin = false }: { holographicLogin?:
           onClick={() => setMenuOpen(false)}
           className="rail-brand"
         >
-          {holographicLogin ? <span>Eventora</span> : (
-            <>
-              <span aria-hidden="true" className="brand-mark">i</span>
-              <span>Incubyte <strong>{admin || adminLogin ? 'Admin Portal' : 'Tickets'}</strong></span>
-            </>
-          )}
+          {!holographicLogin && <span aria-hidden="true" className="brand-mark">i</span>}
+          <span>TicketFlow{admin && !holographicLogin && <> <strong>Admin Portal</strong></>}</span>
         </Link>
         {!adminLogin && <nav aria-label="Primary navigation" className="primary-nav">
           <NavigationLinks onNavigate={() => setMenuOpen(false)} />
