@@ -14,7 +14,7 @@ TicketFlow is a full-stack ticket booking application built for Incubyte’s Eve
 | --- | --- |
 | Register and sign in. Open the dashboard or resume an approved deep link. | Sign in at `/admin/login` and open the Admin Dashboard. Public registration assigns only the customer role. |
 | Browse upcoming events, search by name, venue, category, date and price, and open event details. | Create, edit, and delete eligible events. Events referenced by bookings retain their history. |
-| Select ticket quantity, review the total, and book available seats for events that have not started. | Increase capacity and available seats together. The shared event editor shows schedules in IST and sends UTC instants to the API. |
+| Choose **Book** on an event card to open ticket selection, review the total, and reserve seats. The card disables booking when the event sells out or starts. | Increase capacity and available seats together. The shared event editor shows schedules in IST and sends UTC instants to the API. |
 | View confirmed or cancelled bookings, cancel an eligible booking before its event starts, and view the account profile. | Inspect inventory and account information. Administrative writes require the backend’s `ADMIN` role. |
 
 ## Architecture and repository
@@ -29,7 +29,7 @@ React 19, TypeScript, Vite, React Router, and Tailwind CSS v4 provide the SPA. A
 | `apps/api/test/` | Supertest E2E tests, guarded PostgreSQL fixtures and real Chrome suites |
 | `.github/workflows/ci.yml` | Backend, frontend, required CI gate, and production deployment |
 | `docs/` | Setup, API reference, test reports, architecture, and screenshots |
-| `prompts/` | Reserved for original conversation exports or share links in Phase 9.6 |
+| `prompts/` | AI conversation archive index and verification notes |
 
 [Backend and database architecture](docs/backend-architecture.md) · [Frontend architecture](docs/frontend-architecture.md)
 
@@ -126,7 +126,7 @@ Use the [complete API reference](docs/backend-api.md) for versioned aliases, bea
 
 ## Screenshots
 
-Captured from the running application with synthetic accounts and events in the guarded local integration database.
+Captured from the running application with synthetic data. The login, booking, and administrator screens use the guarded local integration database. The updated dashboard and Explore Events captures use a loopback mock API to show available and sold-out cards together.
 
 | Customer sign-in | Admin dashboard |
 | --- | --- |
@@ -136,7 +136,7 @@ The [desktop and mobile gallery](docs/premium-redesign.md) includes registration
 
 ## Testing and TDD
 
-The frozen release passed **852 automated tests** in hosted CI, including **190 backend unit**, **305 PostgreSQL E2E**, and **357 frontend** tests. See the [final test report](docs/submission-verification.md) for measured coverage, quality checks, production verification, and limitations.
+The branding release passed **852 automated tests** in hosted CI. The subsequent event-card change passed all **361 frontend tests**, including four new booking regressions. See the [final test report](docs/submission-verification.md) for the test counts by run, measured coverage, and production verification.
 
 Prepare the separate local test database before running E2E. In a new shell, set `NODE_ENV=test` so Prisma and the test harness use the guarded `TEST_DATABASE_URL`. Close that shell before restarting the development API.
 
@@ -188,4 +188,4 @@ The project record shows that AI sped up planning, implementation, and repetitiv
 
 Later AI-assisted commits use separate Codex and ChatGPT `Co-authored-by` trailers with two blank lines before the trailers. Earlier commits contain variations, including single OpenAI tool trailers and formatting differences. The original history preserves these differences. See the [Git and TDD evidence](docs/tdd-history.md).
 
-Original AI chat exports or public share links are pending Phase 9.6. This README describes contributions and review. It does not serve as a conversation archive.
+The [AI conversation archive](prompts/README.md) preserves the supplied native share links and records reviewer access and session coverage gaps.

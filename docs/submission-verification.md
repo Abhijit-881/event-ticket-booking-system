@@ -1,10 +1,10 @@
 # TicketFlow final verification
 
-Recorded on 13 December 2026 (IST). Application code is frozen at [`d6479b4e56403e6193c0b4b7231c19f8c465250a`](https://github.com/Abhijit-881/event-ticket-booking-system/commit/d6479b4e56403e6193c0b4b7231c19f8c465250a).
+Recorded on 13 December 2026 (IST). The hosted baseline is the branding release at [`d6479b4`](https://github.com/Abhijit-881/event-ticket-booking-system/commit/d6479b4e56403e6193c0b4b7231c19f8c465250a). The submission also includes the event-card booking change at [`47a64ee`](https://github.com/Abhijit-881/event-ticket-booking-system/commit/47a64ee).
 
 ## Hosted CI
 
-[GitHub Actions run 49120707789](https://github.com/Abhijit-881/event-ticket-booking-system/actions/runs/49120707789) is the latest successful application release run. Backend, Frontend, CI required, and Deploy production all succeeded.
+[GitHub Actions run 49120707789](https://github.com/Abhijit-881/event-ticket-booking-system/actions/runs/49120707789) verified the branding release. Backend, Frontend, CI required, and Deploy production all succeeded. The [main CI workflow](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml?query=branch%3Amain) shows the integration run and its deployment result.
 
 | Test category | Passed | Scope |
 | --- | ---: | --- |
@@ -14,6 +14,10 @@ Recorded on 13 December 2026 (IST). Application code is frozen at [`d6479b4e5640
 | **Hosted total** | **852** | **Sum of the three hosted test executions above** |
 
 CI also passed API Oxlint, frontend ESLint, TypeScript checks for both apps, Prisma schema validation, committed migrations on the disposable PostgreSQL database, and both production builds. The existing backend lint output includes non-blocking test-helper warnings.
+
+## Event-card booking verification
+
+The [RED commit](https://github.com/Abhijit-881/event-ticket-booking-system/commit/8b81a04) recorded four expected failures and 43 passing focused tests. After [GREEN](https://github.com/Abhijit-881/event-ticket-booking-system/commit/47a64ee), all 361 frontend tests passed. ESLint, TypeScript, and the frontend production build passed. Chrome used a loopback mock API to check the dashboard and Explore Events at 320, 390, 768, and 1440 px, including disabled booking and focus on the ticket form without an automatic submission.
 
 ## Measured coverage
 
@@ -30,7 +34,7 @@ Frontend and PostgreSQL E2E coverage percentages were not measured for this rele
 
 ## Browser, concurrency, and integration evidence
 
-- Phase 9 reran the [real Chrome workspace suite](../apps/api/test/integration/premium-workspace.real.cjs) using the frozen frontend and API, with the dedicated integration PostgreSQL database verified before the suite touched fixtures. It passed all five reported Node test entries, including the parent suite and its four subtests. The subtests covered public authentication screens, customer browsing and booking history, admin event and seat screens with dialog focus, and logout. Screens were checked at 390, 768, and 1440 px. The [gallery](premium-redesign.md) links the 26 desktop and mobile captures. The suite uses synthetic accounts and events and cleans up the records it creates.
+- Phase 9 reran the [real Chrome workspace suite](../apps/api/test/integration/premium-workspace.real.cjs) using the branding release frontend and API, with the dedicated integration PostgreSQL database verified before the suite touched fixtures. It passed all five reported Node test entries, including the parent suite and its four subtests. The subtests covered public authentication screens, customer browsing and booking history, admin event and seat screens with dialog focus, and logout. Screens were checked at 390, 768, and 1440 px. The suite uses synthetic accounts and events and cleans up the records it creates. The [gallery](premium-redesign.md) includes 26 current captures, including four refreshed dashboard and Explore Events images taken with the event-card change and mock API fixtures.
 - The current hosted PostgreSQL E2E run includes [atomic purchase and last-seat tests](../apps/api/test/booking-atomic.e2e-spec.ts), [cancellation and seat-restoration tests](../apps/api/test/booking-cancel.e2e-spec.ts), and [seat-addition tests](../apps/api/test/event-add-seats.e2e-spec.ts). These check transaction rollback, contention on event rows, and inventory after failures. They are already part of the 305 E2E total.
 - The [historical full-stack report](integration-test-report.md) records the separate Chrome coverage of synchronized purchases, cancellations, capacity updates, and recovery from lost responses. Those historical runs and the Phase 9 browser captures are separate from the 852 hosted total. The full historical integration matrix was not re-executed in Phase 9.
 
@@ -51,6 +55,7 @@ Authenticated role checks used synthetic local accounts. No production accounts,
 
 The source is the supplied *Event Ticket Booking System Incubyte Assessment.pdf*. The [README](../README.md), [gallery](premium-redesign.md), this test report, and [TDD history](tdd-history.md) address the repository documentation and implementation deliverables. The public repository is available for the GitHub-link option, and the live URL is included.
 
-- Phase 9.6 still needs the original conversation exports or public share links in `prompts/` for each tool and session. At preparation time, the local folder was empty. Original records were left untouched.
+- The [AI conversation archive](../prompts/README.md) preserves the supplied ChatGPT, Claude, and Codex links and documents gaps in reviewer access and complete session coverage.
+- Customer event cards have a separate **Book** action that opens ticket selection. Sold-out and started events keep **View details** available and disable **Book**.
 - The assessment author should confirm the personal reflection in **My AI Usage** and compare the repository’s initial commit timestamp with the actual assessment receipt time. That receipt time was not verified here.
-- Publish the documentation branch to the intended submission branch and submit the repository link after completing the remaining steps. This preparation did not merge into `main` or submit the assessment.
+- The assessment author submits the repository link after reviewing the remaining requirements.
