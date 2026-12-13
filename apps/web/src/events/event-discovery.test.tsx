@@ -155,7 +155,7 @@ describe('upcoming event listing', () => {
     fetchMock.mockResolvedValueOnce(page()).mockResolvedValueOnce(Response.json(event))
     const { user } = await renderDiscovery()
 
-    const link = within(screen.getByRole('article', { name: event.name })).getByRole('link', { name: /details|evening concert/i })
+    const link = within(screen.getByRole('article', { name: event.name })).getByRole('link', { name: 'View details for ' + event.name })
     expect(link).toHaveAttribute('href', detailsRoute)
     await user.click(link)
     expect(new URL(requests[1].url).pathname).toBe(details)

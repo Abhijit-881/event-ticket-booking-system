@@ -97,10 +97,14 @@
 .event-card-meta p { display: flex; align-items: center; min-width: 0; gap: .45rem; }
 .event-card-meta svg { width: .95rem; height: .95rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .event-card-venue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.event-card-footer { margin-top: auto; padding-top: .45rem; border-top: 1px solid var(--color-divider); }
+.event-card-footer { flex-wrap: wrap; margin-top: auto; padding-top: .45rem; border-top: 1px solid var(--color-divider); }
 .event-card-price { display: grid; min-width: 0; overflow-wrap: anywhere; color: var(--color-secondary); font-size: .75rem; line-height: 1.3; }
 .event-card-price strong { color: var(--color-ink); font-size: 1.13rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .event-card-link { flex: none; padding-inline: .7rem; font-size: .8125rem; }
+.event-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; margin-inline-start: auto; }
+.event-card-link.event-card-details { background: transparent; color: var(--color-primary); }
+.event-card-link.event-card-details:hover { background: var(--color-background); color: var(--color-primary-hover); }
+.event-card-link:disabled { background: var(--color-primary); cursor: not-allowed; opacity: .55; }
 @media (hover: hover) {
   .event-card:hover { border-color: #c7c2f4; box-shadow: 0 5px 26px #221d541c; }
 }
