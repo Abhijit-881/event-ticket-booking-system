@@ -55,7 +55,7 @@ async function openBrowser() {
       } else if (method === 'Network.requestWillBeSent' && params.request.url.startsWith('http://localhost:3000/')) {
         const { url, method: verb, headers } = params.request
         const bearer = Object.entries(headers).some(([key, value]) => key.toLowerCase() === 'authorization' && /^Bearer \S+$/.test(value))
-        const record = { id: params.requestId, url, verb, bearer }
+        const record = { id: params.requestId, url, verb, bearer, hasBody: params.request.hasPostData === true || Boolean(params.request.postData) }
         if (verb === 'POST' && url.endsWith('/book') && params.request.postData) {
           try { record.tickets = JSON.parse(params.request.postData).tickets } catch { /* A malformed body fails the ticket assertion. */ }
         }
