@@ -24,11 +24,19 @@ Use the setup guide to prepare PostgreSQL on port `5433`, configure the developm
 - [Frontend architecture, routes, and workflows](docs/frontend-architecture.md)
 - [Frontend test report and TDD evidence](docs/frontend-test-report.md)
 
-The frontend implements registration and login, event listing and search, ticket purchase, booking history and cancellation, and administrator event and seat management. Start it with `pnpm dev:web` after following the frontend setup guide.
+The frontend includes separate customer and administrator navigation, personalized dashboards, event discovery and booking, booking history, account profiles, and event and seat management. Start it with `pnpm dev:web` after following the frontend setup guide.
+
+### Interface preview
+
+| Customer dashboard | Administrator event management |
+| --- | --- |
+| [![Customer dashboard](docs/screenshots/customer-dashboard-desktop.png)](docs/screenshots/customer-dashboard-desktop.png) | [![Manage events](docs/screenshots/manage-events-desktop.png)](docs/screenshots/manage-events-desktop.png) |
+
+[View the desktop and mobile gallery](docs/premium-redesign.md).
 
 ## Full-stack acceptance
 
-The final local regression recorded **844 distinct passing tests** with zero failures or skips. This includes **190 backend unit tests**, **305 PostgreSQL E2E tests**, **309 frontend Vitest tests**, and **40 real Chrome integration tests**. The frontend unit and component tests use mocks. The live suites use the running API and an isolated PostgreSQL database.
+The Phase 7 baseline recorded **844 passing tests**. See the [redesign verification](docs/premium-redesign.md) for the current release candidate.
 
 - [Integration test plan and safe local setup](docs/integration-test-plan.md)
 - [Final full-stack acceptance report](docs/integration-test-report.md)
@@ -37,7 +45,7 @@ The standalone backend and frontend reports above document earlier runs at their
 
 ## Submission status
 
-Deployment, CI/CD, application screenshots, final AI conversation exports, and final submission verification are pending.
+Deployment, CI/CD, final AI conversation exports, and final submission verification are pending.
 
 ## My AI Usage
 

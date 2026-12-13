@@ -109,6 +109,13 @@ async function openBrowser() {
     return {
       close, messages, network, evaluate, until,
       setTimezone: timezoneId => send('Emulation.setTimezoneOverride', { timezoneId }),
+      setViewport: (width, height) => send('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false,
+      }),
+      async screenshot() {
+        const { data } = await send('Page.captureScreenshot', { format: 'png' })
+        return Buffer.from(data, 'base64')
+      },
       async open(path, heading, state) {
         await evaluate('window.integrationOldDocument = true')
         await send('Page.navigate', { url: 'http://localhost:5173' + path })
