@@ -448,6 +448,78 @@ describe('create and edit event', () => {
   })
 })
 
+describe('IST event schedule picker', () => {
+  const hour = () => main().getByLabelText('Hours')
+  const minute = () => main().getByLabelText('Minutes')
+  const period = () => main().getByLabelText('AM/PM')
+
+  function pick(date: string, h: string, m: string, half: string) {
+    fireEvent.change(main().getByLabelText('Event date'), { target: { value: date } })
+    fireEvent.change(hour(), { target: { value: h } })
+    fireEvent.change(minute(), { target: { value: m } })
+    fireEvent.change(period(), { target: { value: half } })
+  }
+
+  it.each([
+    ['06', '00', 'PM', '6:00 PM', '2090-03-15T12:30:00.000Z'],
+    ['12', '00', 'AM', '12:00 AM', '2090-03-14T18:30:00.000Z'],
+    ['12', '00', 'PM', '12:00 PM', '2090-03-15T06:30:00.000Z'],
+  ])('previews %s:%s %s in IST and sends its UTC instant with zero seconds', async (h, m, half, display, iso) => {
+    mutate.mockResolvedValueOnce(Response.json(event, { status: 201 }))
+    await renderAdmin('/admin/events/new')
+    const { eventDate: _eventDate, ...fields } = values
+    fill(fields)
+    pick('2090-03-15', h, m, half)
+    expect(main().getByLabelText('Event date')).toHaveAttribute('type', 'date')
+    expect(within(hour()).getAllByRole('option')).toHaveLength(13)
+    expect(within(minute()).getAllByRole('option')).toHaveLength(61)
+    expect(main().getByText('15 March 2090, ' + display + ' IST')).toBeVisible()
+    await submitForm()
+    expectMutation('POST', '/api/events')
+    expectInstant((await body()).eventDate, iso)
+  })
+
+  it('disables past dates and the current elapsed IST minute and blocks a forced past selection', async () => {
+    vi.setSystemTime(new Date('2050-05-01T19:00:30Z'))
+    await renderAdmin('/admin/events/new')
+    const { eventDate: _eventDate, ...fields } = values
+    fill(fields)
+    expect(main().getByLabelText('Event date')).toHaveAttribute('min', '2050-05-02')
+    pick('2050-05-02', '12', '31', 'AM')
+    expect(within(minute()).getByRole('option', { name: '30' })).toBeDisabled()
+    expect(within(minute()).getByRole('option', { name: '31' })).toBeEnabled()
+    fireEvent.change(minute(), { target: { value: '30' } })
+    await submitForm()
+    expect(mutate).not.toHaveBeenCalled()
+    expect(main().getByRole('alert')).toHaveTextContent(/future/i)
+  })
+
+  it('prefills the IST selection and preserves the original seconds when a different field is edited', async () => {
+    details.mockResolvedValueOnce(Response.json({ ...event, eventDate: '2090-05-02T19:30:47.123+05:30' }))
+    mutate.mockResolvedValueOnce(Response.json(event))
+    await renderAdmin(editRoute)
+    expect(await main().findByLabelText('Event date')).toHaveValue('2090-05-02')
+    expect(hour()).toHaveValue('07')
+    expect(minute()).toHaveValue('30')
+    expect(period()).toHaveValue('PM')
+    fill({ name: 'Updated concert' })
+    await submitForm()
+    expectMutation('PUT', eventApi)
+    expectInstant((await body()).eventDate, '2090-05-02T14:00:47.123Z')
+  })
+
+  it('clears sub-minute precision when the editor changes the schedule', async () => {
+    details.mockResolvedValueOnce(Response.json({ ...event, eventDate: '2090-05-02T19:30:47.123+05:30' }))
+    mutate.mockResolvedValueOnce(Response.json(event))
+    await renderAdmin(editRoute)
+    await main().findByLabelText('Minutes')
+    fireEvent.change(minute(), { target: { value: '31' } })
+    await submitForm()
+    expectMutation('PUT', eventApi)
+    expectInstant((await body()).eventDate, '2090-05-02T14:01:00.000Z')
+  })
+})
+
 async function openAction(user: User, name: RegExp) {
   await findCard()
   await user.click(action(name))
