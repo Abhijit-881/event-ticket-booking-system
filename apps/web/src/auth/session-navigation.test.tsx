@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/api-client'
 import { emptyEventPage } from '../events/event-test-fixtures'
@@ -94,6 +94,22 @@ it.each([
   await submit(user)
   expect(await main().findByRole('heading', { name: heading })).toBeVisible()
   expect(path()).toBe(dashboard)
+})
+
+it('ignores a previously saved login destination when Back reaches it after explicit logout', async () => {
+  const { user } = renderAuth('/login', {
+    from: '/account',
+    children: <><HistoryProbe /><Link to="/login?fresh=1">Open fresh login</Link></>,
+  })
+  await user.click(screen.getByRole('link', { name: 'Open fresh login' }))
+  await submit(user)
+  expect(await main().findByRole('heading', { name: 'Customer dashboard' })).toBeVisible()
+  await user.click(nav().getByRole('button', { name: 'Log out' }))
+  await user.click(screen.getByRole('button', { name: 'Go back' }))
+  await waitFor(() => expect(screen.getByLabelText('Return destination')).toHaveTextContent('/account'))
+  await submit(user)
+  expect(await main().findByRole('heading', { name: 'Customer dashboard' })).toBeVisible()
+  expect(path()).toBe('/dashboard')
 })
 
 it('waits for the backend identity before deciding whether the current route permits access', async () => {
