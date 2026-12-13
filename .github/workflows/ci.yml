@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 env:
   NODE_VERSION: '24.21.0'
@@ -126,3 +126,94 @@ jobs:
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
         run: test "$BACKEND" = success && test "$FRONTEND" = success
+
+  deploy:
+    name: Deploy production
+    needs: required
+    if: >-
+      ${{ needs.required.result == 'success'
+          && github.event_name == 'push'
+          && github.ref == 'refs/heads/main'
+          && vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Package the production frontend
+        env:
+          VITE_API_BASE_URL: https://incubyte-ticket-booking-api.onrender.com
+        run: |
+          pnpm --filter web build
+          stage="$RUNNER_TEMP/incubyte-vercel/.vercel/output"
+          mkdir -p "$stage/static"
+          cp -R apps/web/dist/. "$stage/static/"
+          test -s "$stage/static/index.html"
+          cat > "$stage/config.json" <<'JSON'
+          {
+            "version": 3,
+            "routes": [
+              { "handle": "filesystem" },
+              { "src": "/assets/.*", "status": 404 },
+              { "src": "/.*", "methods": ["GET", "HEAD"], "dest": "/index.html" }
+            ]
+          }
+          JSON
+      - name: Install pinned Vercel CLI
+        run: npm install --global vercel@69.1.0
+      - name: Deploy the checked main commit
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TELEMETRY_DISABLED: '1'
+        run: |
+          : "${RENDER_DEPLOY_HOOK_URL:?Missing Render deployment secret}"
+          : "${VERCEL_TOKEN:?Missing Vercel deployment secret}"
+          : "${VERCEL_ORG_ID:?Missing Vercel account secret}"
+          : "${VERCEL_PROJECT_ID:?Missing Vercel project secret}"
+
+          require_current_main() {
+            remote="$(git ls-remote --exit-code origin refs/heads/main)"
+            if [[ "${remote%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+              echo 'The checked commit is no longer the main tip. Use the latest successful main push.' >&2
+              exit 1
+            fi
+          }
+
+          require_current_main
+          node --input-type=module <<'JS'
+          try {
+            const hook = new URL(process.env.RENDER_DEPLOY_HOOK_URL)
+            if (hook.origin !== 'https://api.render.com' || hook.username || hook.password ||
+                !/^\/deploy\/srv-[a-z0-9]+$/.test(hook.pathname) ||
+                hook.searchParams.getAll('key').length !== 1 || !hook.searchParams.get('key') ||
+                hook.hash || !/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA)) {
+              throw new Error('Invalid hook configuration')
+            }
+            hook.searchParams.set('ref', process.env.GITHUB_SHA)
+            const response = await fetch(hook, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
+            })
+            if (!response.ok) throw new Error('Hook not accepted')
+            console.log('Render accepted the deployment request for ' + process.env.GITHUB_SHA)
+          } catch {
+            console.error('Render deployment request failed. Check the configured deploy hook and service.')
+            process.exitCode = 1
+          }
+          JS
+
+          require_current_main
+          unset RENDER_DEPLOY_HOOK_URL
+          vercel deploy --cwd "$RUNNER_TEMP/incubyte-vercel" --prebuilt --prod --yes \
+            --meta "releaseCommit=$GITHUB_SHA" --token "$VERCEL_TOKEN"
