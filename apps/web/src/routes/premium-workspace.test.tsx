@@ -97,6 +97,8 @@ describe('premium workspace routes', () => {
     const image = card.querySelector('img')
     expect(image).not.toBeNull()
     fireEvent.error(image!)
+    await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', '/art/event-fallback.jpg'))
+    fireEvent.error(card.querySelector('img')!)
     await waitFor(() => expect(card.querySelector('img')).toBeNull())
     expect(within(card).getByRole('link', { name: 'View details for Evening Concert' })).toBeVisible()
   })

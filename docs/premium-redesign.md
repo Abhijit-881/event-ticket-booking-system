@@ -18,7 +18,19 @@ Customers sign in at `/login` and land on their dashboard, with links to Explore
 | Edit Event | [1440 px](screenshots/edit-event-desktop.png) | [390 px](screenshots/edit-event-mobile.png) |
 | Manage Seats | [1440 px](screenshots/manage-seats-desktop.png) | [390 px](screenshots/manage-seats-mobile.png) |
 
-The screenshots use synthetic events, accounts and bookings served by the API in the isolated acceptance environment. The music and theatre illustrations are bundled locally. Event categories without artwork and failed images use a decorative fallback.
+The screenshots use synthetic events, accounts and bookings served by the API. The event images are bundled locally.
+
+### Compact event cards
+
+| Explore Events viewport | Before | After |
+| --- | --- | --- |
+| Desktop, 1440 px | [Screenshot](screenshots/event-cards-before-1440.png) | [Screenshot](screenshots/event-cards-after-1440.png) |
+| Tablet, 768 px | [Screenshot](screenshots/event-cards-before-768.png) | [Screenshot](screenshots/event-cards-after-768.png) |
+| Mobile, 390 px | [Screenshot](screenshots/event-cards-before-390.png) | [Screenshot](screenshots/event-cards-after-390.png) |
+
+The grid uses the available content width. Chrome showed one, two, three and four columns at 390, 768, 1440 and 1920 pixels respectively. At 1440 px, the first row changed from roughly 263 × 565 px per card to 356 × 392 px. Card timestamps display IST. Event Details and booking history retain their UTC display, and ticket amounts retain their exact decimal presentation.
+
+The images under `apps/web/public/art/` are original illustrative assets generated with OpenAI ImageGen for this project. The existing concert and theatre covers remain in use. The new prompts depict a stand-up microphone on a brick stage (`comedy-stage.jpg`), an indigo keynote stage (`tech-conference.jpg`), a floodlit cricket stadium (`cricket-stadium.jpg`), Indian street food at dusk (`street-food.jpg`), and a warmly lit event entrance (`event-fallback.jpg`). The artwork represents categories and fictional demo events.
 
 ## Acceptance results
 

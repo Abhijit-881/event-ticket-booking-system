@@ -26,6 +26,9 @@ const selectors = {
 const dateFormat = new Intl.DateTimeFormat('en-US', {
   year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
 })
+const cardDateFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
+})
 let browser, db, adminToken, userToken, failed, confirmed
 const retainedId = profile.INTEGRATION_BOOKING_EVENT_ID
 const retained = [
@@ -248,7 +251,7 @@ scenario('signed-in browser shows real upcoming event loading, persisted cards, 
     [api.name, api.venue, api.category, api.eventDate, api.ticketPrice, api.availableSeats],
     [primary.name, primary.venue, primary.category, primary.eventDate.toISOString(), primary.ticketPrice.toFixed(2), 10],
   )
-  for (const value of [api.name, api.venue, api.category, '199.99', '10 seats available', dateFormat.format(primary.eventDate), 'Sold out']) {
+  for (const value of [api.name, api.venue, api.category, '199.99', '10 seats available', cardDateFormat.format(primary.eventDate) + ' IST', 'Sold out']) {
     await textVisible(value)
   }
   const next = marker()

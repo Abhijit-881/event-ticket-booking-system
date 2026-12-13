@@ -5,7 +5,7 @@ import type { HistoryBooking } from '../bookings/booking-types'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { LoadingState } from '../components/LoadingState'
-import { EventCard } from './EventCard'
+import { EventCardGrid } from './EventCard'
 import type { EventPageResult } from './event-types'
 import { useEventRequest } from './use-event-request'
 
@@ -48,9 +48,7 @@ export function CustomerDashboard() {
               <Link className="secondary-action" to="/bookings">My bookings</Link>
             </div>
             {result.data.events.data.length ? (
-              <div className="event-grid dashboard-events">
-                {result.data.events.data.map(event => <EventCard key={event.id} event={event} asOf={result.loadedAt} />)}
-              </div>
+              <EventCardGrid events={result.data.events.data} asOf={result.loadedAt} />
             ) : <EmptyState title="No upcoming events" description="Check back for new events." />}
           </section>
         </>

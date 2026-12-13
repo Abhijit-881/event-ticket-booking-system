@@ -5,7 +5,7 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Input } from '../components/Input'
 import { LoadingState } from '../components/LoadingState'
-import { EventCard } from './EventCard'
+import { EventCardGrid } from './EventCard'
 import type { EventFilters, EventPageResult } from './event-types'
 import { useEventRequest } from './use-event-request'
 
@@ -98,9 +98,7 @@ export function EventsPage() {
       {result.status === 'error' && <ErrorState message="Could not load events." retry={{ label: 'Try again', onClick: retry }} />}
       {result.status === 'ready' && (result.data.data.length ? (
         <>
-          <div className="event-grid">
-            {result.data.data.map((event) => <EventCard key={event.id} event={event} asOf={result.loadedAt} />)}
-          </div>
+          <EventCardGrid events={result.data.data} asOf={result.loadedAt} />
           <nav aria-label="Event pagination" className="premium-pagination">
             <p className="text-sm font-medium">Page {result.data.meta.page} of {result.data.meta.totalPages}</p>
             <div className="flex flex-wrap gap-2">
