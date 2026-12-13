@@ -1,5 +1,7 @@
 ﻿# Incubyte Event Ticket Booking System
 
+[![CI](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abhijit-881/event-ticket-booking-system/actions/workflows/ci.yml)
+
 An event ticket booking assessment with a browser interface for discovering events, booking and cancelling tickets, and managing events and seat capacity as an administrator.
 
 ## Stack
@@ -40,12 +42,13 @@ The Phase 7 baseline recorded **844 passing tests**. See the [redesign verificat
 
 - [Integration test plan and safe local setup](docs/integration-test-plan.md)
 - [Final full-stack acceptance report](docs/integration-test-report.md)
+- [GitHub Actions CI and database isolation](docs/ci.md)
 
 The standalone backend and frontend reports above document earlier runs at their stated commits.
 
 ## Submission status
 
-Deployment, CI/CD, final AI conversation exports, and final submission verification are pending.
+Production deployment, final AI conversation exports, and final submission verification are pending.
 
 ## My AI Usage
 

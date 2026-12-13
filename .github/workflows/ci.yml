@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24.21.0'
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
+      JWT_EXPIRES_IN_SECONDS: '120'
+      OBSERVE_APP_KEY: YOUR_APP_KEY
+      OBSERVE_APP_SECRET: YOUR_APP_SECRET
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client
+        # Test-mode config needs the generated client for its connected identity check.
+        env:
+          NODE_ENV: development
+        run: pnpm --filter api exec prisma generate
+      - name: Start and verify disposable PostgreSQL
+        shell: bash
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "::add-mask::$jwt_secret"
+          docker run --detach --name incubyte-ci-postgres --network host \
+            -e POSTGRES_PASSWORD -e POSTGRES_USER=incubyte_ci \
+            -e POSTGRES_DB=event_ticket_booking_test postgres:17 \
+            -c port=5433 -c listen_addresses=127.0.0.1
+
+          # Use host networking so PostgreSQL itself sees a loopback address.
+          expected='event_ticket_booking_test|public|5433|127.0.0.1'
+          for attempt in {1..45}; do
+            identity="$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" incubyte-ci-postgres \
+              psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U incubyte_ci \
+              -d event_ticket_booking_test -Atc \
+              'SELECT current_database(), current_schema(), inet_server_port(), host(inet_server_addr())' 2>/dev/null)" || identity=''
+            if [[ "$identity" == "$expected" ]]; then
+              echo "Verified PostgreSQL test database: $identity"
+              test_url="postgresql://incubyte_ci:$POSTGRES_PASSWORD@127.0.0.1:5433/event_ticket_booking_test?schema=public"
+              echo "::add-mask::$test_url"
+              printf 'TEST_DATABASE_URL=%s\nJWT_SECRET=%s\n' "$test_url" "$jwt_secret" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'PostgreSQL test database did not report the required identity' >&2
+          exit 1
+      - name: Validate Prisma schema
+        run: pnpm --filter api exec prisma validate
+      - name: Apply committed test database migrations
+        run: pnpm --filter api exec prisma migrate deploy
+      - name: Lint
+        run: pnpm --filter api lint
+      - name: TypeScript
+        run: pnpm --filter api exec tsc --noEmit --incremental false
+      - name: Unit tests
+        run: pnpm test --runInBand
+      - name: PostgreSQL E2E tests
+        run: pnpm test:e2e --runInBand
+      - name: Production build
+        run: pnpm --filter api build
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm --filter web lint
+      - name: TypeScript
+        run: pnpm --filter web exec tsc -b --pretty false
+      - name: Vitest
+        run: pnpm --filter web test --pool=threads
+      - name: Production build
+        env:
+          VITE_API_BASE_URL: http://localhost:3000
+        run: pnpm --filter web build
+
+  required:
+    name: CI required
+    needs: [backend, frontend]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require both jobs to pass
+        env:
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: test "$BACKEND" = success && test "$FRONTEND" = success
