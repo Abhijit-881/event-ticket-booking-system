@@ -103,7 +103,34 @@ try {
 }
 ```
 
-Choose an unused email and a password of at least 8 characters and at most 72 UTF-8 bytes. Keep the password out of command arguments, shell history and files. The command checks the connected database, takes a table lock inside a transaction, and refuses to create a user if an administrator already exists or the email is occupied. Start the API and log in at `POST /api/auth/login`. The response should report `ADMIN`.
+If you use Windows Command Prompt, run these commands from the repository root. PowerShell prompts for the credentials locally and uses UTF-8 to send JSON directly to the existing CLI.
+
+```cmd
+powershell.exe -NoProfile -Command "$env:NODE_ENV='development'; Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue; $OutputEncoding=[System.Text.UTF8Encoding]::new($false); $name=Read-Host 'Administrator name'; $email=Read-Host 'Unused administrator email'; $password=Read-Host 'Administrator password' -AsSecureString; try { @{name=$name;email=$email;password=[System.Net.NetworkCredential]::new('',$password).Password} | ConvertTo-Json -Compress | pnpm --filter api bootstrap:admin --confirm; exit $LASTEXITCODE } finally { $password.Dispose() }"
+```
+
+Choose an unused email and a password of at least 8 characters and at most 72 UTF-8 bytes. Keep the password out of command arguments, shell history and files. The command checks the connected database, takes a table lock inside a transaction, and refuses to create a user if an administrator already exists or the email is occupied. Start the development API against the same local database.
+
+To check both roles, use two separate browser profiles or a normal window and a private window. Register a customer at `http://localhost:5173/register`, then sign in at `http://localhost:5173/login`. In the other session, sign in at `http://localhost:5173/admin/login` with the account created by the CLI. The customer should see the customer dashboard, and the administrator should see the Admin Portal. Each frontend session keeps its token in memory and requires sign-in again after a refresh.
+
+If ports 3000 and 5173 are already serving an integration environment, leave those processes running and use separate development listeners. In one fresh Command Prompt at the repository root, run:
+
+```cmd
+set "NODE_ENV=development"
+set "DATABASE_URL="
+set "PORT=3002"
+set "CORS_ALLOWED_ORIGINS=http://localhost:5174"
+pnpm dev:api
+```
+
+In a second Command Prompt at the repository root, run:
+
+```cmd
+set "VITE_API_BASE_URL=http://localhost:3002"
+pnpm dev:web --host localhost --port 5174 --strictPort --bypass-lock
+```
+
+Use port 5174 for the customer and admin pages in this setup.
 
 ## Verify the backend
 

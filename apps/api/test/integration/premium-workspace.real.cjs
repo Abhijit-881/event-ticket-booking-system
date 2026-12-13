@@ -17,8 +17,7 @@ const demo = [
   ['The Design Assembly', 'Workshop', 'Studio Commons', 19.95, 34],
 ]
 
-async function login(browser, profile, role, destination) {
-  await browser.open('/login', 'Log in')
+async function submitLogin(browser, profile, role) {
   const credentials = {
     email: profile['INTEGRATION_' + role + '_EMAIL'],
     password: profile['INTEGRATION_' + role + '_PASSWORD'],
@@ -28,6 +27,11 @@ async function login(browser, profile, role, destination) {
     for (const [key, value] of Object.entries(${JSON.stringify(credentials)})) form.elements.namedItem(key).value = value
     form.requestSubmit()
   })()`)
+}
+
+async function login(browser, profile, role, destination) {
+  await browser.open(role === 'ADMIN' ? '/admin/login' : '/login', role === 'ADMIN' ? 'Admin Login' : 'Customer Login')
+  await submitLogin(browser, profile, role)
   await browser.until(() => browser.evaluate('location.pathname === ' + JSON.stringify(destination)), 'Login did not reach ' + destination)
   const response = browser.network.findLast(({ url, verb }) => new URL(url).pathname === '/api/auth/login' && verb === 'POST')
   check(response?.status === 200, 'Expected successful synthetic browser login')
@@ -52,7 +56,7 @@ async function navigate(browser, path, destination = path) {
   )
 }
 
-async function inspect(browser, slug, title, ready = title, capture = false) {
+async function inspect(browser, slug, title, ready = title, capture = false, hasNavigation = true) {
   await browser.until(() => browser.evaluate(
     `document.querySelector('main h1')?.textContent === ${JSON.stringify(title)} &&
      document.querySelector('main').innerText.includes(${JSON.stringify(ready)})`
@@ -68,13 +72,14 @@ async function inspect(browser, slug, title, ready = title, capture = false) {
         content: main.getClientRects().length === 1 && main.getBoundingClientRect().width > 0,
         size: innerWidth,
         overflow: document.documentElement.scrollWidth > innerWidth,
-        primaryVisible: banner.querySelector('nav[aria-label="Primary navigation"]').getClientRects().length > 0,
-        toggleVisible: toggle.getClientRects().length > 0,
+        primaryVisible: Boolean(banner.querySelector('nav[aria-label="Primary navigation"]')?.getClientRects().length),
+        toggleVisible: Boolean(toggle?.getClientRects().length),
         badLink: [...document.querySelectorAll('a[href]')].some(a => !a.getAttribute('href')),
       }
     })()`)
     assert.deepEqual(result, {
-      content: true, size: width, overflow: false, primaryVisible: width >= 768, toggleVisible: width < 768, badLink: false,
+      content: true, size: width, overflow: false,
+      primaryVisible: hasNavigation && width >= 768, toggleVisible: hasNavigation && width < 768, badLink: false,
     }, title + ' at ' + width + 'px')
     if (capture && process.env.PREMIUM_SCREENSHOTS === '1' && device !== 'tablet') {
       await mkdir(screens, { recursive: true })
@@ -112,8 +117,14 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
 
   try {
     await context.test('public authentication screens and fallback routes at all widths', async () => {
-      await customer.open('/login', 'Log in')
-      await inspect(customer, 'login', 'Log in', 'Email', true)
+      await customer.open('/login', 'Customer Login')
+      await inspect(customer, 'login', 'Customer Login', 'Email', true)
+      await navigate(customer, '/admin/login')
+      await inspect(customer, 'admin-login', 'Admin Login', 'Back to Customer Login', true, false)
+      await submitLogin(customer, profile, 'USER')
+      await waitForText(customer, 'Invalid administrator credentials.')
+      await navigate(customer, '/admin', '/admin/login')
+      check(await customer.evaluate('!document.querySelector(\'nav a[href="/admin/events"]\')'), 'Customer credentials established an admin workspace')
       await navigate(customer, '/register')
       await inspect(customer, 'registration', 'Create account', 'Password', true)
       await navigate(customer, '/unknown-screen')
@@ -121,7 +132,7 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
     })
 
     const adminToken = await login(admin, profile, 'ADMIN', '/admin')
-    const userToken = await login(customer, profile, 'USER', '/events')
+    const userToken = await login(customer, profile, 'USER', '/dashboard')
     const events = []
     for (const [index, [name, category, venue, ticketPrice, totalSeats]] of demo.entries()) {
       const date = new Date()
@@ -141,6 +152,7 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
     assert.equal(await database.booking.count({ where: { id: booking.id, userId: profile.INTEGRATION_USER_ID } }), 1)
 
     await context.test('customer dashboard, discovery, details, booking history and account', async () => {
+      await navigate(customer, '/events')
       await navigate(customer, '/dashboard')
       await waitForText(customer, music.name)
       await customer.until(() => customer.evaluate(
@@ -170,6 +182,7 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
       await admin.until(() => admin.evaluate('Boolean(' + refresh + ')'), 'Administrator dashboard did not finish loading')
       await admin.evaluate(refresh + '.click()')
       await inspect(admin, 'admin-dashboard', 'Admin dashboard', music.name, true)
+      check(await admin.evaluate('!document.querySelector(\'nav a[href="/events"], nav a[href="/bookings"]\')'), 'Admin portal exposed customer links')
       await navigate(admin, '/admin/events')
       await inspect(admin, 'manage-events', 'Manage Events', music.name, true)
       await navigate(admin, '/admin/events/new')
@@ -188,15 +201,15 @@ void nodeTest.test('premium workspace uses real APIs, displays both roles, and f
       check(accessible, 'Seat dialog did not expose its accessible modal title')
       await admin.evaluate('document.activeElement.click()')
       check(await admin.evaluate('document.activeElement === ' + trigger), 'Seat dialog did not restore focus')
-      await navigate(admin, '/account')
+      await navigate(admin, '/admin/account')
       await inspect(admin, 'admin-account', 'My Account', 'Administrator')
     })
 
     await context.test('both sessions log out without persistent tokens or browser exceptions', async () => {
-      for (const browser of [admin, customer]) {
-        await navigate(browser, '/account')
+      for (const [browser, account, login] of [[admin, '/admin/account', '/admin/login'], [customer, '/account', '/login']]) {
+        await navigate(browser, account)
         await browser.evaluate('document.querySelector(".primary-nav button").click()')
-        await browser.until(() => browser.evaluate('location.pathname === "/login"'), 'Logout left the account route accessible')
+        await browser.until(() => browser.evaluate('location.pathname === ' + JSON.stringify(login)), 'Logout left the account route accessible')
         check(await browser.evaluate('!localStorage.length && !sessionStorage.length && !document.cookie'), 'Browser login persisted data')
         checkBrowser(browser)
       }

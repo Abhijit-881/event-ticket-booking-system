@@ -164,7 +164,7 @@ scenario('anonymous writes are rejected and ADMIN login recovers from a real das
   const retainedId = profile.INTEGRATION_CONFIRMED_EVENT_ID
   await noWrite([[list, 'POST', {}, 401], [eventPath(retainedId), 'PUT', {}, 401],
     [eventPath(retainedId) + '/add-seats', 'POST', { seats: 1 }, 401], [eventPath(retainedId), 'DELETE', undefined, 401]])
-  await browser.open('/admin', 'Log in')
+  await browser.open('/admin', 'Admin Login')
   check(await evaluate('Function.prototype.toString.call(fetch).includes("[native code]")'), 'Browser Fetch is not native')
   const hold = await browser.holdResponse('/api/events?*', 'GET')
   try {
@@ -369,7 +369,7 @@ scenario('dashboard pagination handles dismissal, successful deletion and an emp
 
 scenario('switching from ADMIN to USER hides administration and shows the updated event and inventory', async () => {
   await evaluate(button('Log out', 'nav[aria-label="Primary navigation"]') + '.click()')
-  await browser.open('/events', 'Log in')
+  await browser.open('/events', 'Customer Login')
   const from = mark()
   const token = await login('USER', profile.INTEGRATION_USER_ID)
   const listing = await browser.body(await exchange(from, list, 'GET', 200))

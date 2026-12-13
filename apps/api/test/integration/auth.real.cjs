@@ -149,7 +149,7 @@ after(async () => {
 
 scenario('anonymous API and browser routes require authentication', async () => {
   assert.equal((await response('/api/bookings/me')).status, 401)
-  await browser.open('/bookings/?source=integration#history', 'Log in')
+  await browser.open('/bookings/?source=integration#history', 'Customer Login')
   check(await browser.evaluate('Function.prototype.toString.call(fetch).includes("[native code]")'), 'Browser Fetch is not native')
 })
 
@@ -168,7 +168,7 @@ scenario('browser registration returns 201, creates a hashed USER, and stays sig
   check(stored?.role === 'USER' && stored.name === user.name && body.id === stored.id && body.role === 'USER' && !('accessToken' in body), 'Registered user or response was not a regular user')
   check(stored.password !== user.password && /^\$2[ab]\$12\$/.test(stored.password) && await verifyPassword(user.password, stored.password), 'Registered password was not hashed using the existing convention')
   userId = stored.id
-  await heading('Log in')
+  await heading('Customer Login')
   check(await browser.evaluate('document.querySelector("[role=status]")?.textContent.includes("Your account is ready")'), 'Registration confirmation was not shown')
 })
 
@@ -186,12 +186,12 @@ scenario('duplicate browser registration returns 409 and invalid API input retur
 })
 
 scenario('wrong passwords and nonexistent accounts return 401 with the same safe browser feedback', async () => {
-  await browser.open('/login', 'Log in')
+  await browser.open('/login', 'Customer Login')
   const wrong = await submit({ email: user.email, password: wrongPassword }, '/api/auth/login')
   assert.equal(wrong.status, 401)
   noPassword(await browser.body(wrong))
   await feedback('Invalid email or password.')
-  await browser.open('/login', 'Log in')
+  await browser.open('/login', 'Customer Login')
   const unknown = await submit({ email: missing.email, password: missing.password }, '/api/auth/login')
   assert.equal(unknown.status, 401)
   noPassword(await browser.body(unknown))
@@ -201,7 +201,7 @@ scenario('wrong passwords and nonexistent accounts return 401 with the same safe
 
 scenario('real USER login preserves a trailing slash, query, and fragment and sends a Bearer header', async () => {
   const destination = '/bookings/?source=integration#history'
-  await browser.open(destination, 'Log in')
+  await browser.open(destination, 'Customer Login')
   const marker = browser.network.length
   const body = await login(user)
   userToken = body.accessToken
@@ -236,22 +236,22 @@ scenario('invalid and expired JWTs return 401 and USER admin operations return 4
   await waitForAuthRead(marker, '/api/bookings/me', 200)
   check(await browser.evaluate('!document.querySelector(\'nav[aria-label="Primary navigation"] a[href="/admin"]\')'), 'USER admin navigation is exposed')
   await browser.evaluate('[...document.querySelectorAll(\'nav[aria-label="Primary navigation"] button\')].find(b=>b.textContent==="Log out").click()')
-  await heading('Log in')
-  await browser.open('/events', 'Log in')
+  await heading('Customer Login')
+  await browser.open('/events', 'Customer Login')
   assert.equal((await response('/api/v1/auth/me')).status, 401)
 })
 
 scenario('unsafe return falls back and a real protected 401 clears a revoked USER session', async () => {
   await provision(temporary, 'USER')
-  await browser.open('/login', 'Log in', { from: '//unapproved.example.invalid/path' })
+  await browser.open('/login', 'Customer Login', { from: '//unapproved.example.invalid/path' })
   const body = await login(temporary)
-  await heading('Events')
-  check(await browser.evaluate('location.origin==="http://localhost:5173" && location.pathname==="/events"'), 'Unsafe return escaped the approved destination')
+  await heading('Customer dashboard')
+  check(await browser.evaluate('location.origin==="http://localhost:5173" && location.pathname==="/dashboard"'), 'Unsafe return escaped the approved destination')
   const marker = browser.network.length
   await verifiedWrite((tx) => tx.user.delete({ where: { id: body.id, email: temporary.email }, select: { id: true } }))
   await click('nav[aria-label="Primary navigation"] a[href="/bookings"]')
   await waitForAuthRead(marker, '/api/bookings/me', 401)
-  await heading('Log in')
+  await heading('Customer Login')
   check(await browser.evaluate('!document.querySelector(\'nav[aria-label="Primary navigation"] a[href="/bookings"]\')'), 'Revoked session still exposes authenticated navigation')
 })
 
@@ -260,7 +260,7 @@ scenario('ADMIN can sign in and access guarded routes while JWT storage stays ep
   adminId = result.id
   const stored = await db.user.findUnique({ where: { id: adminId } })
   check(stored?.role === 'ADMIN' && /^\$2[ab]\$12\$/.test(stored.password) && await verifyPassword(admin.password, stored.password), 'ADMIN fixture role or hashing is incorrect')
-  await browser.open('/admin', 'Log in')
+  await browser.open('/admin', 'Admin Login')
   const body = await login(admin)
   adminToken = body.accessToken
   check(body.role === 'ADMIN' && body.id === adminId, 'Incorrect admin login role')
@@ -274,7 +274,7 @@ scenario('ADMIN can sign in and access guarded routes while JWT storage stays ep
   await click('main a[href="/admin/events/new"]')
   await heading('Create event')
   check(await browser.evaluate('localStorage.length===0 && sessionStorage.length===0 && document.cookie===""'), 'Unexpected browser credential storage')
-  await browser.open('/admin', 'Log in')
+  await browser.open('/admin', 'Admin Login')
 })
 
 scenario('public registration cannot assign ADMIN and the browser did not log credentials or tokens', async () => {

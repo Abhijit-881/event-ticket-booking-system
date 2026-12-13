@@ -134,7 +134,7 @@ before(async () => {
   check(result.id === adminId && result.role === 'ADMIN' && typeof result.accessToken === 'string', 'Unexpected ADMIN identity')
   adminToken = result.accessToken
   browser = await openBrowser()
-  await browser.open('/events', 'Log in')
+  await browser.open('/events', 'Customer Login')
   const from = browser.network.length
   const credentials = { email: profile.INTEGRATION_USER_EMAIL, password: profile.INTEGRATION_USER_PASSWORD }
   await browser.evaluate('Object.entries(' + JSON.stringify(credentials) + ').forEach(([key,value])=>{document.querySelector("input[name="+key+"]").value=value});document.querySelector("main form").requestSubmit()')

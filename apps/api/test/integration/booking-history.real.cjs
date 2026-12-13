@@ -189,7 +189,7 @@ after(async () => {
 })
 
 scenario('real owner history shows loading, newest-first cards, exact totals and UTC dates', async () => {
-  await browser.open('/events', 'Log in')
+  await browser.open('/events', 'Customer Login')
   check(await evaluate('Function.prototype.toString.call(fetch).includes("[native code]")'), 'Browser Fetch is not native')
   userToken = await login(user, ownerId, 'USER')
   target = initial.status === 'CONFIRMED' ? initial : await createBooking('repeat', userToken, 3, 199.99)
@@ -302,9 +302,11 @@ scenario('direct retries cannot restore seats twice and refreshed history and de
 
 scenario('switching to ADMIN shows empty then owner-only history and logout blocks protected access', async () => {
   await evaluate('[...document.querySelectorAll(\'nav[aria-label="Primary navigation"] button\')].find(button=>button.textContent==="Log out").click()')
-  await browser.open('/bookings', 'Log in')
-  const from = mark()
+  await browser.open('/admin/login', 'Admin Login')
   const browserAdminToken = await login(admin, adminId, 'ADMIN')
+  await textVisible('Admin dashboard')
+  const from = mark()
+  await evaluate('history.pushState(history.state, "", "/bookings"); dispatchEvent(new PopStateEvent("popstate", { state: history.state }))')
   const empty = await browser.body(await exchange(from, historyPath, 'GET', 200, true))
   assert.deepEqual(empty, [])
   await textVisible('No bookings yet')
@@ -323,7 +325,7 @@ scenario('switching to ADMIN shows empty then owner-only history and logout bloc
   assert.deepEqual((await originalOwner.json()).map(item => item.id), expectedOwnerIds)
   await rejected(target.id, browserAdminToken, 404)
   await evaluate('[...document.querySelectorAll(\'nav[aria-label="Primary navigation"] button\')].find(button=>button.textContent==="Log out").click()')
-  await browser.open('/bookings', 'Log in')
+  await browser.open('/bookings', 'Customer Login')
   assert.equal((await request(historyPath)).status, 401)
   check(await evaluate('!document.querySelector("main article")'), 'Logged-out browser kept private booking cards')
 })

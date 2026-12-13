@@ -220,7 +220,7 @@ after(async () => {
 })
 
 scenario('signed-in browser shows real upcoming event loading, persisted cards, and both pages', async () => {
-  await browser.open('/events', 'Log in')
+  await browser.open('/events', 'Customer Login')
   check(await evaluate('Function.prototype.toString.call(fetch).includes("[native code]")'), 'Browser Fetch is not native')
   const from = marker()
   const hold = await browser.holdResponse('/api/events?*', 'GET')
