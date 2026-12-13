@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { EventCard } from './EventCard'
 import { eventFixture } from './event-test-fixtures'
 
@@ -55,4 +55,31 @@ it.each([
   ['Past event', 3, Date.parse(fixture.eventDate)],
 ])('preserves the %s state', (status, availableSeats, asOf) => {
   expect(within(renderCard({ ...fixture, availableSeats }, asOf)).getByText(status)).toBeVisible()
+})
+
+it.each([
+  ['sold out', 0, beforeStart],
+  ['already started', 3, Date.parse(fixture.eventDate)],
+])('disables Book when the event is %s and still offers View details', (_, availableSeats, asOf) => {
+  const card = within(renderCard({ ...fixture, availableSeats }, asOf))
+  expect(card.getByRole('button', { name: 'Book Pune Music Festival' })).toBeDisabled()
+  expect(card.queryByRole('link', { name: 'Book Pune Music Festival' })).not.toBeInTheDocument()
+  expect(card.getByRole('link', { name: 'View details for Pune Music Festival' })).toHaveAttribute('href', '/events/' + fixture.id)
+})
+
+it('disables Book at event start while the card remains on screen', () => {
+  vi.useFakeTimers()
+  try {
+    const start = Date.parse(fixture.eventDate)
+    vi.setSystemTime(start - 1_000)
+    const card = within(renderCard(fixture, start - 1_000))
+    expect(card.getByRole('link', { name: 'Book Pune Music Festival' })).toBeVisible()
+
+    act(() => vi.advanceTimersByTime(1_000))
+
+    expect(card.getByRole('button', { name: 'Book Pune Music Festival' })).toBeDisabled()
+    expect(card.getByText('Past event')).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
 })
